@@ -23,6 +23,11 @@ extraResources:
   - from: ../server/dist
     to: server
     filter: ["**/*", "!**/*.map"]
+  # electron-builder drops every node_modules folder from the entry above, so
+  # the natively staged node-pty is copied by an entry of its own.
+  - from: ../server/dist/node_modules
+    to: server/node_modules
+    filter: ["**/*", "!**/*.map"]
   - from: ../web/dist
     to: web
     filter: ["**/*", "!**/*.map"]

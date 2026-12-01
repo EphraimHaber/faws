@@ -52,7 +52,9 @@ jobs:
             args: --mac --x64
           - os: windows-latest
             args: --win --x64
-          - os: ubuntu-latest
+          # node-pty has no Linux prebuild and compiles here, so the oldest
+          # glibc on offer keeps it loading on RHEL 9 (glibc 2.34).
+          - os: ubuntu-22.04
             args: --linux --x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
