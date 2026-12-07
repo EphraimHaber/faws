@@ -1,5 +1,21 @@
 # @faws/desktop
 
+## 0.3.0
+
+### Minor Changes
+
+- [`94bc0ac`](https://github.com/EphraimHaber/faws/commit/94bc0ace43fe157d471b4120a714d4975e1ddc90) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Browse buckets on your own S3-compatible endpoints under Storage, without switching AWS on
+
+- [`94bc0ac`](https://github.com/EphraimHaber/faws/commit/94bc0ace43fe157d471b4120a714d4975e1ddc90) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Drop a folder onto a bucket, or use Upload folder, to upload everything in it
+
+- [`94bc0ac`](https://github.com/EphraimHaber/faws/commit/94bc0ace43fe157d471b4120a714d4975e1ddc90) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Drop files or folders onto an SSH terminal to copy them to that machine
+
+- [`94bc0ac`](https://github.com/EphraimHaber/faws/commit/94bc0ace43fe157d471b4120a714d4975e1ddc90) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Save SSH machines and see your ~/.ssh/config hosts and open SSH connections under SSH
+
+### Patch Changes
+
+- [`94bc0ac`](https://github.com/EphraimHaber/faws/commit/94bc0ace43fe157d471b4120a714d4975e1ddc90) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - List every alias of a ~/.ssh/config Host line that names several, instead of failing to read the file
+
 ## 0.2.0
 
 ### Minor Changes
