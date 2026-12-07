@@ -141,7 +141,7 @@ function StorageTile({ provider }: { provider: ProviderDefinition }) {
   return (
     <HealthTile
       provider={provider}
-      to="/s3/connections"
+      to="/storage/endpoints"
       tone={connections.length > 0 ? "success" : "neutral"}
       headline={
         connections.length > 0
@@ -153,7 +153,7 @@ function StorageTile({ provider }: { provider: ProviderDefinition }) {
         value: connection.endpoint,
       }))}
       action={
-        <Link to="/s3/connections" className={textActionClass}>
+        <Link to="/storage/endpoints" className={textActionClass}>
           {connections.length > 0 ? "manage endpoints" : "add an endpoint"}
         </Link>
       }

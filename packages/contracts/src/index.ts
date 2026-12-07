@@ -8,6 +8,7 @@ export * from "./kube.ts";
 export * from "./providers.ts";
 export * from "./recents.ts";
 export * from "./s3-connections.ts";
+export * from "./ssh-machines.ts";
 export * from "./schemas.ts";
 export * from "./settings.ts";
 export * from "./tables.ts";

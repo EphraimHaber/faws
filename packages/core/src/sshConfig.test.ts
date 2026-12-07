@@ -109,6 +109,11 @@ describe("listing", () => {
     expect(hosts).toContain("db");
   });
 
+  it("lists every alias of a Host line that names several", () => {
+    const hosts = listSshHosts("Host web1 web2\n  HostName web.internal\n").map((e) => e.host);
+    expect(hosts).toEqual(["web1", "web2"]);
+  });
+
   it("leaves out patterns, which are not connectable", () => {
     expect(listSshHosts(CONFIG).map((entry) => entry.host)).not.toContain("*.internal");
   });

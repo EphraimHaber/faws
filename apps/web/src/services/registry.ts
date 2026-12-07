@@ -95,6 +95,22 @@ export const HOST_SERVICES: ReadonlyArray<ServiceDefinition> = [
     sections: [{ id: "recordings", label: "Recordings", icon: "film", to: "/sessions/recordings" }],
   }),
   /**
+   * SSH machines and the connections open to them. The app's own rather than a
+   * provider's: an SSH host is reachable with every cloud switched off.
+   */
+  toService("host", {
+    id: "ssh",
+    label: "SSH",
+    description: "Saved machines, your ~/.ssh/config hosts and the connections open to them",
+    icon: "network",
+    status: "available",
+    basePath: "/ssh",
+    sections: [
+      { id: "machines", label: "Machines", icon: "server", to: "/ssh/machines" },
+      { id: "connections", label: "Connections", icon: "plug", to: "/ssh/connections" },
+    ],
+  }),
+  /**
    * Utilities that need no account and no network, for moving data on and off
    * a machine that has nothing else installed.
    */
@@ -164,8 +180,8 @@ export function resolveService(value: unknown): ServiceDefinition {
 
 /**
  * The service a pathname belongs to, for the sidebar's active state. The
- * longest matching base path wins, so `/s3/connections` is the endpoints
- * service rather than S3.
+ * longest matching base path wins, so a service rooted inside another's path
+ * still claims its own pages.
  */
 export function serviceForPath(pathname: string): ServiceDefinition | undefined {
   let best: ServiceDefinition | undefined;

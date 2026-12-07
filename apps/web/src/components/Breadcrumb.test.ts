@@ -53,9 +53,20 @@ describe("deriveCrumbs", () => {
     expect(labels("/s3/buckets/my%2Fodd%20bucket").at(-1)).toBe("my/odd bucket");
   });
 
-  it("names the S3-compatible endpoint list as its own service, not an S3 bucket", () => {
-    expect(labels("/s3/connections")).toEqual(["Overview", "Endpoints"]);
-    expect(paths("/s3/connections")).toEqual(["/", "/s3/connections"]);
+  it("puts self-hosted buckets and endpoints under Storage, not under S3", () => {
+    expect(labels("/storage/endpoints")).toEqual(["Overview", "Object storage", "Endpoints"]);
+    expect(labels("/storage/buckets/media")).toEqual([
+      "Overview",
+      "Object storage",
+      "Buckets",
+      "media",
+    ]);
+    expect(paths("/storage/buckets/media")).toEqual([
+      "/",
+      "/storage",
+      "/storage/buckets",
+      "/storage/buckets/media",
+    ]);
   });
 
   it("names the Kubernetes sections as the registry writes them", () => {

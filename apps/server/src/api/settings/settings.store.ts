@@ -23,6 +23,7 @@ import {
   applyPatch,
   applyRecentOp,
   applyS3ConnectionOp,
+  applySshMachineOp,
   applyTableLayoutOp,
   DEFAULT_SETTINGS,
   pruneRecents,
@@ -32,6 +33,7 @@ import {
   type SettingsPatch,
   type Settings,
   type S3ConnectionOp,
+  type SshMachineOp,
   type SettingsSnapshot,
   type SilenceEntry,
   type SilenceOp,
@@ -76,6 +78,8 @@ export interface SettingsStore {
    * endpoints clobber each other.
    */
   applyS3Connection(op: S3ConnectionOp, originId?: string | null): SettingsSnapshot;
+  /** Adds, replaces or removes one saved SSH machine, for the same reason. */
+  applySshMachine(op: SshMachineOp, originId?: string | null): SettingsSnapshot;
   /**
    * Records a visit, pins, unpins or forgets a resource.
    *
@@ -305,6 +309,11 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
         { ...settings, providers: { ...settings.providers, s3: { ...s3, connections } } },
         originId,
       );
+    },
+
+    applySshMachine(op, originId = null) {
+      const machines = applySshMachineOp(settings.ssh.machines, op);
+      return commit({ ...settings, ssh: { ...settings.ssh, machines } }, originId);
     },
 
     applyRecents(op, originId = null) {

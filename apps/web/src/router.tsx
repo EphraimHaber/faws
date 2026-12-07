@@ -11,6 +11,7 @@ import {
   createRouter,
   lazyRouteComponent,
   Outlet,
+  redirect,
   useRouterState,
 } from "@tanstack/react-router";
 import * as React from "react";
@@ -133,10 +134,22 @@ const SessionsPage = lazyRouteComponent(
   () => import("~/features/terminal/pages/SessionsPage"),
   "SessionsPage",
 );
+const MachinesPage = lazyRouteComponent(
+  () => import("~/features/ssh/pages/MachinesPage"),
+  "MachinesPage",
+);
+const SshConnectionsPage = lazyRouteComponent(
+  () => import("~/features/ssh/pages/SshConnectionsPage"),
+  "SshConnectionsPage",
+);
 const LogsPage = lazyRouteComponent(() => import("~/pages/LogsPage"), "LogsPage");
-const BucketsPage = lazyRouteComponent(
+const AwsBucketsPage = lazyRouteComponent(
   () => import("~/features/s3/pages/BucketsPage"),
-  "BucketsPage",
+  "AwsBucketsPage",
+);
+const StorageBucketsPage = lazyRouteComponent(
+  () => import("~/features/s3/pages/BucketsPage"),
+  "StorageBucketsPage",
 );
 const ConnectionsPage = lazyRouteComponent(
   () => import("~/features/s3/pages/ConnectionsPage"),
@@ -145,6 +158,10 @@ const ConnectionsPage = lazyRouteComponent(
 const S3IndexPage = lazyRouteComponent(
   () => import("~/features/s3/pages/S3IndexPage"),
   "S3IndexPage",
+);
+const StorageIndexPage = lazyRouteComponent(
+  () => import("~/features/s3/pages/StorageIndexPage"),
+  "StorageIndexPage",
 );
 const SettingsPage = lazyRouteComponent(() => import("~/pages/SettingsPage"), "SettingsPage");
 const TaskDefinitionsPage = lazyRouteComponent(
@@ -273,26 +290,12 @@ const taskDefinitionsRoute = createRoute({
 });
 
 /**
- * Which saved endpoint the storage pages read, by id. Absent reads AWS through
- * the profile and region in the title bar, so a link names its storage system
- * and every existing `/s3/...` link still lands on AWS.
+ * Which saved endpoint a `/storage` page reads, by id. Absent opens the first
+ * one saved. On an `/s3` page it is a link from before Storage had pages of its
+ * own, and is sent on to the same place under `/storage`.
  */
 const storageSearch = z.object({
   connection: z.string().min(1).max(512).optional().catch(undefined),
-});
-
-const s3IndexRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/s3",
-  validateSearch: storageSearch,
-  component: S3IndexPage,
-});
-
-const bucketsRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/s3/buckets",
-  validateSearch: filterSearch.extend(storageSearch.shape),
-  component: BucketsPage,
 });
 
 /**
@@ -303,28 +306,77 @@ const bucketsRoute = createRoute({
  * survive a query string intact while a path segment has to be encoded twice
  * to carry them.
  */
+const bucketSearch = filterSearch.extend({
+  ...storageSearch.shape,
+  prefix: z.string().max(1024).optional().catch(undefined),
+  /** The key open in the viewer, so a link can carry one object. */
+  object: z.string().max(1024).optional().catch(undefined),
+  /**
+   * The recursive scan's pattern - the text of it, not the fact that it ran.
+   * A link can describe a search without the page arriving and billing for
+   * it, so this pre-fills the box and waits to be applied.
+   */
+  scan: z.string().max(1024).optional().catch(undefined),
+  tab: z.enum(BUCKET_TABS).optional().catch(undefined),
+});
+
+const s3IndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/s3",
+  component: S3IndexPage,
+});
+
+const bucketsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/s3/buckets",
+  validateSearch: filterSearch.extend(storageSearch.shape),
+  beforeLoad: ({ search }) => {
+    if (search.connection) throw redirect({ to: "/storage/buckets", search });
+  },
+  component: AwsBucketsPage,
+});
+
 const bucketRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/s3/buckets/$bucket",
-  validateSearch: filterSearch.extend({
-    ...storageSearch.shape,
-    prefix: z.string().max(1024).optional().catch(undefined),
-    /** The key open in the viewer, so a link can carry one object. */
-    object: z.string().max(1024).optional().catch(undefined),
-    /**
-     * The recursive scan's pattern - the text of it, not the fact that it ran.
-     * A link can describe a search without the page arriving and billing for
-     * it, so this pre-fills the box and waits to be applied.
-     */
-    scan: z.string().max(1024).optional().catch(undefined),
-    tab: z.enum(BUCKET_TABS).optional().catch(undefined),
-  }),
+  validateSearch: bucketSearch,
+  beforeLoad: ({ search, params }) => {
+    if (search.connection) throw redirect({ to: "/storage/buckets/$bucket", params, search });
+  },
   component: BucketRoute,
 });
 
 const s3ConnectionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/s3/connections",
+  beforeLoad: () => {
+    throw redirect({ to: "/storage/endpoints" });
+  },
+});
+
+const storageIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/storage",
+  component: StorageIndexPage,
+});
+
+const storageBucketsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/storage/buckets",
+  validateSearch: filterSearch.extend(storageSearch.shape),
+  component: StorageBucketsPage,
+});
+
+const storageBucketRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/storage/buckets/$bucket",
+  validateSearch: bucketSearch,
+  component: StorageBucketRoute,
+});
+
+const storageEndpointsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/storage/endpoints",
   component: ConnectionsPage,
 });
 
@@ -524,6 +576,27 @@ const sessionRecordingsRoute = createRoute({
   component: RecordingsPage,
 });
 
+/** SSH opens on its machines: there is nothing to summarise above them. */
+const sshIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ssh",
+  beforeLoad: () => {
+    throw redirect({ to: "/ssh/machines" });
+  },
+});
+
+const sshMachinesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ssh/machines",
+  component: MachinesPage,
+});
+
+const sshConnectionsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ssh/connections",
+  component: SshConnectionsPage,
+});
+
 const toolsIndexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools",
@@ -568,6 +641,10 @@ const routeTree = rootRoute.addChildren([
   bucketsRoute,
   bucketRoute,
   s3ConnectionsRoute,
+  storageIndexRoute,
+  storageBucketsRoute,
+  storageBucketRoute,
+  storageEndpointsRoute,
   cloudwatchIndexRoute,
   logGroupsRoute,
   logGroupRoute,
@@ -586,6 +663,9 @@ const routeTree = rootRoute.addChildren([
   kubeVirtualMachinesRoute,
   sessionsRoute,
   sessionRecordingsRoute,
+  sshIndexRoute,
+  sshMachinesRoute,
+  sshConnectionsRoute,
   toolsIndexRoute,
   qrRoute,
   logsRoute,
@@ -628,7 +708,12 @@ function TaskRoute() {
 
 function BucketRoute() {
   const { bucket } = bucketRoute.useParams();
-  return <BucketPage bucket={bucket} />;
+  return <BucketPage bucket={bucket} base="/s3" />;
+}
+
+function StorageBucketRoute() {
+  const { bucket } = storageBucketRoute.useParams();
+  return <BucketPage bucket={bucket} base="/storage" />;
 }
 
 function LogGroupRoute() {

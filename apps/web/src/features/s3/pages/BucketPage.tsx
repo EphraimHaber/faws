@@ -7,19 +7,23 @@ import { BUCKET_TABS, BucketBrowser } from "~/capabilities/object-storage/Bucket
 import { StorageConnectionProvider } from "~/capabilities/object-storage/connection";
 import { PinButton } from "~/components/PinButton";
 import { ConnectionPicker } from "~/features/s3/components/ConnectionPicker";
-import { useS3Connection } from "~/features/s3/useS3Connection";
+import { NoEndpoint } from "~/features/s3/components/NoEndpoint";
+import { type StorageBase, useS3Connection } from "~/features/s3/useS3Connection";
 import { useTabSearch } from "~/hooks/useTabSearch";
 import { useAwsScope } from "~/stores/scope";
 import { useRecordVisit } from "~/stores/recents";
 
 export { BUCKET_TABS };
 
-/** One bucket on AWS or on a saved endpoint, opened at a prefix. */
-export function BucketPage({ bucket }: { bucket: string }) {
-  const { connection, endpointId } = useS3Connection();
+/** One bucket on AWS (`/s3`) or on a saved endpoint (`/storage`), opened at a prefix. */
+export function BucketPage({ bucket, base }: { bucket: string; base: StorageBase }) {
+  const { connection, endpointId } = useS3Connection(base);
   const { profile, region } = useAwsScope();
   const navigate = useNavigate();
-  const { prefix = "", object } = useSearch({ from: "/s3/buckets/$bucket" });
+  const { prefix = "", object } = useSearch({ strict: false }) as {
+    prefix?: string;
+    object?: string;
+  };
   const [tab, setTab] = useTabSearch(BUCKET_TABS, "objects");
 
   // The bucket root and a prefix inside it are two different destinations, so
@@ -45,14 +49,14 @@ export function BucketPage({ bucket }: { bucket: string }) {
       scope: endpointId
         ? { profile: "", region: "", connectionId: endpointId }
         : { profile, region, connectionId: "" },
-      to: `/s3/buckets/${encodeURIComponent(bucket)}${query ? `?${query}` : ""}`,
+      to: `${base}/buckets/${encodeURIComponent(bucket)}${query ? `?${query}` : ""}`,
     };
-  }, [bucket, prefix, endpointId, profile, region]);
+  }, [bucket, prefix, endpointId, profile, region, base]);
   useRecordVisit(target);
 
   const goTo = (next: { prefix?: string; object?: string }) =>
     void navigate({
-      to: "/s3/buckets/$bucket",
+      to: base === "/storage" ? "/storage/buckets/$bucket" : "/s3/buckets/$bucket",
       params: { bucket },
       search: ((prev: Record<string, unknown>) => ({
         ...prev,
@@ -63,6 +67,8 @@ export function BucketPage({ bucket }: { bucket: string }) {
       })) as never,
       replace: true,
     });
+
+  if (!connection) return <NoEndpoint />;
 
   return (
     <StorageConnectionProvider connection={connection}>
@@ -82,7 +88,7 @@ export function BucketPage({ bucket }: { bucket: string }) {
         toolbar={
           <>
             <PinButton target={target} />
-            <ConnectionPicker />
+            <ConnectionPicker base={base} />
           </>
         }
       />

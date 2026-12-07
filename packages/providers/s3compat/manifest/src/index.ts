@@ -8,7 +8,7 @@ import { defineProvider } from "@faws/kit";
  */
 export const s3compatManifest = defineProvider({
   id: "s3",
-  label: "Storage endpoints",
+  label: "Storage",
   description: "S3-compatible storage on your own network",
   icon: "warehouse",
   order: 30,
@@ -17,13 +17,18 @@ export const s3compatManifest = defineProvider({
   runtimeDefaults: {},
   services: [
     {
-      id: "s3-endpoints",
-      label: "Endpoints",
-      description: "Saved S3-compatible endpoints, their credentials and certificates",
-      icon: "plug",
+      // Its own pages rather than a mode of AWS's S3 pages, so buckets on a
+      // MinIO or a NAS stay reachable with AWS switched off.
+      id: "storage",
+      label: "Object storage",
+      description: "Buckets on your own S3-compatible endpoints, and the endpoints themselves",
+      icon: "warehouse",
       status: "available",
-      basePath: "/s3/connections",
-      sections: [],
+      basePath: "/storage",
+      sections: [
+        { id: "buckets", label: "Buckets", icon: "database", to: "/storage/buckets" },
+        { id: "endpoints", label: "Endpoints", icon: "plug", to: "/storage/endpoints" },
+      ],
     },
   ],
 });

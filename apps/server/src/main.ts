@@ -24,6 +24,7 @@ import { attachExecNamespace } from "./api/exec/exec.service.ts";
 import { registerExecDrivers } from "./api/exec/index.ts";
 import { closeAllSessions } from "./api/exec/session.registry.ts";
 import { storageBytesRoutes } from "./api/storage/bytes.routes.ts";
+import { execFilesRoutes } from "./api/exec/files.routes.ts";
 import { registerServerConnectionStores } from "./api/storage/connectionStore.ts";
 import { attachStorageScanNamespace } from "./api/storage/scan.service.ts";
 import { attachSettingsBroadcast } from "./api/settings/settings.events.ts";
@@ -143,6 +144,7 @@ await server.register(fastifyTRPCPlugin, {
 });
 
 await server.register(storageBytesRoutes);
+await server.register(execFilesRoutes);
 
 server.get("/healthz", () => ({ ok: true }));
 

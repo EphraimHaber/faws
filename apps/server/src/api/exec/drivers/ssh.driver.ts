@@ -20,6 +20,7 @@ import type { ExecHandshakeAuth, SshTransport } from "@faws/contracts";
 import { readSshConfig, resolveSshHost } from "@faws/core";
 import type { SshRoute, SshRouteContext, SshRouteContribution } from "@faws/kit/server";
 import type { ClientChannel } from "ssh2";
+import type { RemoteFiles } from "@faws/kit/server";
 
 import { ExecSessionError } from "../errors.ts";
 import type { ExecDriver, ExecDriverFactory } from "../exec.service.ts";
@@ -30,6 +31,7 @@ import {
   translateSshError,
   type Hop,
 } from "../ssh/connect.ts";
+import { sftpRemoteFiles } from "../ssh/remoteFiles.ts";
 
 /** The transports the host reaches by itself. */
 type HostVia = "direct" | "jump";
@@ -157,6 +159,7 @@ export const sshDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
     });
 
     let closing = false;
+    let files: Promise<RemoteFiles> | null = null;
     channel.on("data", (chunk: Buffer) => sink.data(new Uint8Array(chunk)));
     channel.stderr?.on("data", (chunk: Buffer) => sink.data(new Uint8Array(chunk)));
     channel.on("close", () => {
@@ -177,6 +180,20 @@ export const sshDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
       },
       resize(cols, rows) {
         if (!closing) channel.setWindow(rows, cols, 0, 0);
+      },
+      files() {
+        // One SFTP channel per session, opened on first use and kept: a folder
+        // of a thousand files is a thousand puts, not a thousand channels.
+        files ??= new Promise<RemoteFiles>((resolve, reject) => {
+          hop.client.sftp((err, sftp) =>
+            err ? reject(translateSshError(err)) : resolve(sftpRemoteFiles(sftp)),
+          );
+        });
+        // A failed open is not cached, so a later drop can try again.
+        files.catch(() => {
+          files = null;
+        });
+        return files;
       },
       async close(reason) {
         if (closing) return;

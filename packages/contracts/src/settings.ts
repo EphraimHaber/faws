@@ -25,6 +25,7 @@ import { recordOfEach } from "./persisted.ts";
 import { manifestFor, type ProviderId } from "./providers.ts";
 import { recentsSettingsSchema } from "./recents.ts";
 import { s3ConnectionSchema } from "./s3-connections.ts";
+import { sshMachineListSchema } from "./ssh-machines.ts";
 import { tablesSettingsSchema } from "./tables.ts";
 import { trustSettingsSchema } from "./trust.ts";
 
@@ -165,6 +166,14 @@ export const terminalSettingsSchema = z.object({
    * Off by default, because the default is what `aws ssm start-session` gives.
    */
   ssmBash: z.boolean().catch(false),
+});
+
+/**
+ * SSH machines saved in the app. They belong to no provider: an SSH host is
+ * reachable whichever of the clouds are switched on.
+ */
+export const sshSettingsSchema = z.object({
+  machines: sshMachineListSchema,
 });
 
 /**
@@ -312,6 +321,7 @@ export const settingsSchema = z.object({
   appearance: section(appearanceSettingsSchema),
   layout: section(layoutSettingsSchema),
   terminal: section(terminalSettingsSchema),
+  ssh: section(sshSettingsSchema),
   ecs: section(ecsSettingsSchema),
   silenced: section(silencedSettingsSchema),
   recents: section(recentsSettingsSchema),

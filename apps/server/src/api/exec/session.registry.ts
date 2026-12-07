@@ -299,6 +299,16 @@ export function resizeSession(sessionId: string, cols: number, rows: number): vo
   session.driver?.resize(cols, rows);
 }
 
+/**
+ * The far end's files for an open session, for a drop onto its terminal.
+ * Null when the session is gone or its kind cannot take files.
+ */
+export async function sessionFiles(sessionId: string) {
+  const session = sessions.get(sessionId);
+  if (!session || session.machine.isTerminal || !session.driver?.files) return null;
+  return { target: session.target, files: await session.driver.files() };
+}
+
 export function answerSessionPrompt(sessionId: string, response: ExecPromptResponse): void {
   sessions.get(sessionId)?.broker.answer(response);
 }

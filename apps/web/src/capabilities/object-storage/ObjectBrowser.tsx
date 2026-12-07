@@ -23,7 +23,11 @@ import {
   ObjectSearch,
   type ScanState,
 } from "~/capabilities/object-storage/ObjectSearch";
-import { UploadButton, UploadDropzone } from "~/capabilities/object-storage/UploadDropzone";
+import {
+  UploadButton,
+  UploadDropzone,
+  UploadFolderButton,
+} from "~/capabilities/object-storage/UploadDropzone";
 import { PrefixTrail } from "~/capabilities/object-storage/PrefixTrail";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -289,7 +293,7 @@ export function ObjectBrowser({
       <ObjectSearch bucket={bucket} prefix={prefix} state={scan} onState={setScan} />
 
       <UploadDropzone bucket={bucket} prefix={prefix}>
-        {({ pickFiles, transport }) => (
+        {({ pickFiles, pickFolder, transport }) => (
           <>
             <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
               {prefix.length > 0 ? (
@@ -310,6 +314,9 @@ export function ObjectBrowser({
                   >
                     <FolderPlus className="size-3" /> New folder
                   </Button>
+                </DisabledHint>
+                <DisabledHint reason={writeReason}>
+                  <UploadFolderButton onPick={pickFolder} disabled={writeReason !== null} />
                 </DisabledHint>
                 <DisabledHint reason={writeReason}>
                   <UploadButton onPick={pickFiles} disabled={writeReason !== null} />

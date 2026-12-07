@@ -9,7 +9,7 @@
  * Generic over the handshake and prompt shapes so this package needs no
  * contract types; the host and the providers fill them in from contracts.
  */
-import type { Duplex } from "node:stream";
+import type { Duplex, Readable } from "node:stream";
 
 import type { Logger } from "./log.ts";
 
@@ -18,6 +18,23 @@ export interface ExecDriver {
   resize(cols: number, rows: number): void;
   /** Idempotent: every teardown path funnels here, and several can race. */
   close(reason: string): void | Promise<void>;
+  /**
+   * Files onto the far end, over the connection the shell already rides.
+   * Present only for kinds that can: an SSH session opens SFTP on its own
+   * connection, so a drop reaches the machine without a second login.
+   */
+  files?(): Promise<RemoteFiles>;
+}
+
+/** Writing files on the machine a session is connected to. */
+export interface RemoteFiles {
+  /** The login's home directory, absolute: what `~` and a relative path start from. */
+  home(): Promise<string>;
+  /**
+   * Writes one file at an absolute path, creating the folders above it.
+   * Refuses a file that already exists unless `overwrite` is set.
+   */
+  put(path: string, body: Readable, options: { overwrite: boolean }): Promise<void>;
 }
 
 /** What a driver can send back without knowing a socket exists. */

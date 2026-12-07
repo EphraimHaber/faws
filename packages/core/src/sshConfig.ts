@@ -63,9 +63,18 @@ function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-function all(value: string | string[] | undefined): string[] {
-  if (value === undefined) return [];
-  return Array.isArray(value) ? value : [value];
+/**
+ * Every value of a directive, as strings. ssh-config hands back a directive
+ * with several values (`Host a b`) as `{ val }` objects rather than strings.
+ */
+function all(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  return list.flatMap((entry) => {
+    if (typeof entry === "string") return [entry];
+    const val = (entry as { val?: unknown } | null)?.val;
+    return typeof val === "string" ? [val] : [];
+  });
 }
 
 /**
@@ -148,7 +157,7 @@ export function listSshHosts(configText: string): Array<{ host: string; hostName
   }
 
   for (const entry of parsed) {
-    const line = entry as { param?: string; value?: string | string[] };
+    const line = entry as { param?: string; value?: unknown };
     if (line.param?.toLowerCase() !== "host") continue;
     for (const alias of all(line.value)) {
       // A pattern is not something you can connect to.

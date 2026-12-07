@@ -112,8 +112,8 @@ export function deriveCrumbs(
 
   const crumbs: Crumb[] = [home, { label: service.label, to: service.basePath }];
 
-  // A service rooted deeper than one segment (the S3-compatible endpoints at
-  // /s3/connections) is a single page; everything below assumes a root of one.
+  // A service rooted deeper than one segment is a single page; everything
+  // below assumes a root of one.
   if (service.basePath.split("/").filter(Boolean).length > 1) return crumbs;
 
   // /cloudwatch/tail reads log groups, so it sits under them in the trail
@@ -133,7 +133,7 @@ export function deriveCrumbs(
   if (!section?.to) return crumbs;
   crumbs.push({ label: section.label, to: section.to });
 
-  // /s3/buckets/$bucket
+  // /s3/buckets/$bucket and /storage/buckets/$bucket
   if (segments[1] === "buckets" && segments[2]) {
     crumbs.push({
       label: decodeURIComponent(segments[2]),

@@ -49,9 +49,7 @@ describe("storage procedures", () => {
     await expect(caller.buckets(onMinio as never)).resolves.toBe("buckets");
 
     switchOff("s3");
-    await expect(caller.buckets(onMinio as never)).rejects.toThrow(
-      "Storage endpoints is switched off",
-    );
+    await expect(caller.buckets(onMinio as never)).rejects.toThrow("Storage is switched off");
   });
 
   it("names the provider from the connection alone", () => {

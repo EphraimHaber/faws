@@ -1,6 +1,6 @@
 import { byteSize, joinKey } from "@faws/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Upload, X } from "lucide-react";
+import { FolderUp, Upload, X } from "lucide-react";
 import * as React from "react";
 
 import { Segmented } from "~/components/segmented";
@@ -13,6 +13,12 @@ import {
   type UploadHandle,
   type UploadTransport,
 } from "~/capabilities/object-storage/upload";
+import {
+  type DroppedFile,
+  droppedFiles,
+  pickedFiles,
+  takeDroppedEntries,
+} from "~/lib/dropped-files";
 import { cn } from "~/lib/utils";
 
 interface Transfer {
@@ -24,11 +30,13 @@ interface Transfer {
 }
 
 /**
- * Files dropped onto the listing.
+ * Files and folders dropped onto the listing.
  *
  * The drop target is the whole pane rather than a button, because the gesture
  * people arrive with is dragging onto the folder they are looking at; the
- * button is there for the keyboard.
+ * buttons are there for the keyboard. A dropped folder lands as a folder: each
+ * file under it is keyed by its path from the folder down, below the prefix in
+ * view.
  */
 export function UploadDropzone({
   bucket,
@@ -38,7 +46,11 @@ export function UploadDropzone({
   bucket: string;
   prefix: string;
   /** Handed the picker and the transport switch, for its own toolbar. */
-  children: (controls: { pickFiles: () => void; transport: React.ReactNode }) => React.ReactNode;
+  children: (controls: {
+    pickFiles: () => void;
+    pickFolder: () => void;
+    transport: React.ReactNode;
+  }) => React.ReactNode;
 }) {
   const connection = useStorageConnection();
   const features = useStorageFeatures(connection);
@@ -47,12 +59,13 @@ export function UploadDropzone({
   const [transport, setTransport] = React.useState<UploadTransport>("proxy");
   const [transfers, setTransfers] = React.useState<ReadonlyArray<Transfer>>([]);
   const fileInput = React.useRef<HTMLInputElement>(null);
+  const folderInput = React.useRef<HTMLInputElement>(null);
 
   const send = React.useCallback(
-    async (files: ReadonlyArray<File>) => {
-      for (const file of files) {
+    async (files: ReadonlyArray<DroppedFile>) => {
+      for (const { file, path } of files) {
         const entry: Transfer = {
-          name: file.name,
+          name: path,
           sent: 0,
           total: file.size,
           error: null,
@@ -71,7 +84,7 @@ export function UploadDropzone({
           const opened = await trpcClient.storage.createUpload.mutate({
             ref: connection,
             bucket,
-            key: joinKey(prefix, file.name),
+            key: joinKey(prefix, path),
             size: file.size,
             contentType: file.type || "application/octet-stream",
             overwrite: false,
@@ -90,11 +103,13 @@ export function UploadDropzone({
           update({ handle });
           await handle.promise;
           update({ sent: file.size });
-          void queryClient.invalidateQueries();
         } catch (err) {
           update({ error: err instanceof Error ? err.message : String(err) });
         }
       }
+      // Once for the whole drop: a folder of a thousand files would otherwise
+      // refetch the listing a thousand times while it uploads.
+      void queryClient.invalidateQueries();
     },
     [connection, bucket, prefix, queryClient, transport, features.presign],
   );
@@ -102,6 +117,7 @@ export function UploadDropzone({
   // Handed to the toolbar rather than read here: the ref is only touched when
   // the button is pressed, which is an event and not a render.
   const openPicker = React.useCallback(() => fileInput.current?.click(), []);
+  const openFolderPicker = React.useCallback(() => folderInput.current?.click(), []);
 
   const active = transfers.filter(
     (transfer) => transfer.error === null && transfer.sent < transfer.total,
@@ -123,8 +139,11 @@ export function UploadDropzone({
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
-        const files = [...event.dataTransfer.files];
-        if (files.length > 0) void send(files);
+        // Read during the event: the browser empties the list after it.
+        const taken = takeDroppedEntries(event.dataTransfer);
+        void droppedFiles(taken).then((files) => {
+          if (files.length > 0) void send(files);
+        });
       }}
     >
       <input
@@ -136,7 +155,20 @@ export function UploadDropzone({
           const files = [...(event.target.files ?? [])];
           // Clearing lets the same file be chosen twice in a row.
           event.target.value = "";
-          if (files.length > 0) void send(files);
+          if (files.length > 0) void send(pickedFiles(files));
+        }}
+      />
+      <input
+        ref={folderInput}
+        type="file"
+        hidden
+        // Not in React's types; the browser's folder picker, which every
+        // engine this app runs in supports.
+        {...{ webkitdirectory: "" }}
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length > 0) void send(pickedFiles(files));
         }}
       />
 
@@ -145,6 +177,7 @@ export function UploadDropzone({
       {/* oxlint-disable-next-line react/refs */}
       {children({
         pickFiles: openPicker,
+        pickFolder: openFolderPicker,
         transport: features.presign ? (
           <TransportChoice value={transport} onChange={setTransport} />
         ) : null,
@@ -216,6 +249,21 @@ export function UploadButton({
   return (
     <Button size="sm" onClick={onPick} disabled={disabled}>
       <Upload className="size-3" /> Upload
+    </Button>
+  );
+}
+
+/** The toolbar's way to upload a whole folder. */
+export function UploadFolderButton({
+  onPick,
+  disabled = false,
+}: {
+  onPick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Button size="sm" variant="outline" onClick={onPick} disabled={disabled}>
+      <FolderUp className="size-3" /> Upload folder
     </Button>
   );
 }

@@ -24,6 +24,7 @@ import { ResourcePicker } from "~/components/ResourcePicker";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Segmented } from "~/components/segmented";
+import { machineAddress, machineTarget, useSshMachines } from "~/features/ssh/machines";
 import { useAwsScope } from "~/stores/scope";
 import { instanceActions, instanceRef, sshHostRef } from "~/lib/terminal/connectable";
 import { trpc } from "~/lib/trpc";
@@ -196,9 +197,33 @@ function SshForm({ onClose }: { onClose: () => void }) {
   }
 
   const saved = hosts.data ?? [];
+  const machines = useSshMachines();
 
   return (
     <Form form={form} onSubmit={submit} className="p-3">
+      {machines.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[11px] text-muted-foreground">Saved machines</p>
+          <div className="flex max-h-28 flex-wrap gap-1.5 overflow-auto">
+            {machines.map((machine) => (
+              <button
+                key={machine.id}
+                type="button"
+                onClick={() => {
+                  open(machineTarget(machine));
+                  recentActions.record(sshHostRef(machine.host, machine.user));
+                  onClose();
+                }}
+                title={`ssh ${machineAddress(machine)}`}
+                className="rounded-sm border border-border px-1.5 py-0.5 text-[11px] hover:border-primary hover:text-primary"
+              >
+                {machine.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       {saved.length > 0 ? (
         <div className="flex flex-col gap-1.5">
           <p className="text-[11px] text-muted-foreground">From your ~/.ssh/config</p>

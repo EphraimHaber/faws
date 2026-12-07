@@ -2,9 +2,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, HardDrive, ShieldAlert } from "lucide-react";
 import * as React from "react";
 
-import { useS3Connection } from "~/features/s3/useS3Connection";
+import { type StorageBase, useS3Connection } from "~/features/s3/useS3Connection";
 import { useS3Connections } from "~/features/s3/useS3Connections";
 import { cn } from "~/lib/utils";
+import { useProviderEnabled } from "~/stores/scope";
 
 /**
  * Which storage system the S3 pages are looking at.
@@ -13,10 +14,13 @@ import { cn } from "~/lib/utils";
  * only these pages: profile and region still scope everything else, and a
  * connection that appeared to move the whole app would be a lie about what the
  * other services are reading. Picking one opens its bucket list, since a
- * bucket open here need not exist on the other system.
+ * bucket open here need not exist on the other system. AWS is offered only
+ * while it is switched on; an endpoint opens under Storage, which does not
+ * need it.
  */
-export function ConnectionPicker() {
-  const { endpointId } = useS3Connection();
+export function ConnectionPicker({ base }: { base: StorageBase }) {
+  const { endpointId } = useS3Connection(base);
+  const awsEnabled = useProviderEnabled("aws");
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
 
@@ -25,10 +29,12 @@ export function ConnectionPicker() {
 
   const pick = (next: string | undefined) => {
     setOpen(false);
-    void navigate({ to: "/s3/buckets", search: next ? { connection: next } : {} });
+    if (next) void navigate({ to: "/storage/buckets", search: { connection: next } });
+    else void navigate({ to: "/s3/buckets" });
   };
 
-  if (saved.length === 0) return null;
+  const choices = saved.length + (awsEnabled ? 1 : 0);
+  if (choices < 2 && base === "/s3") return null;
 
   const unverified = active !== null && !active.tls.verify;
 
@@ -46,7 +52,13 @@ export function ConnectionPicker() {
           <HardDrive className="size-3.5 opacity-70" strokeWidth={1.8} />
         )}
         <span className="max-w-40 truncate text-[11.5px] text-foreground">
-          {active ? active.name : endpointId ? "Removed endpoint" : "AWS"}
+          {active
+            ? active.name
+            : base === "/s3"
+              ? "AWS"
+              : endpointId
+                ? "Removed endpoint"
+                : "No endpoint"}
         </span>
       </button>
 
@@ -59,19 +71,21 @@ export function ConnectionPicker() {
             onClick={() => setOpen(false)}
           />
           <div className="absolute top-8 left-0 z-50 w-72 rounded-lg border border-border bg-popover p-1 shadow-xl">
-            <Choice
-              label="AWS"
-              detail="the profile and region in the title bar"
-              selected={endpointId === undefined}
-              onSelect={() => pick(undefined)}
-            />
+            {awsEnabled ? (
+              <Choice
+                label="AWS"
+                detail="the profile and region in the title bar"
+                selected={base === "/s3"}
+                onSelect={() => pick(undefined)}
+              />
+            ) : null}
             {saved.map((entry) => (
               <Choice
                 key={entry.id}
                 label={entry.name}
                 detail={entry.endpoint}
                 warn={!entry.tls.verify}
-                selected={entry.id === endpointId}
+                selected={base === "/storage" && entry.id === endpointId}
                 onSelect={() => pick(entry.id)}
               />
             ))}
@@ -81,7 +95,7 @@ export function ConnectionPicker() {
                 at all - so this is where someone looks for the way in. */}
             <span aria-hidden className="mx-2 my-1 block h-px bg-border" />
             <Link
-              to="/s3/connections"
+              to="/storage/endpoints"
               onClick={() => setOpen(false)}
               className="block rounded px-2 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
             >

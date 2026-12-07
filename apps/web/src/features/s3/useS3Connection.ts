@@ -3,31 +3,43 @@ import type { ConnectionRef } from "@faws/kit";
 import { useSearch } from "@tanstack/react-router";
 import * as React from "react";
 
+import { useS3Connections } from "~/features/s3/useS3Connections";
 import { useAwsScope } from "~/stores/scope";
 
+/**
+ * Which pages a bucket list or bucket lives under: AWS's S3 (`/s3`) or the
+ * Storage provider's own (`/storage`), which works with AWS switched off.
+ */
+export type StorageBase = "/s3" | "/storage";
+
 export interface S3PageConnection {
-  /** What every storage query on the page is keyed by. */
-  readonly connection: ConnectionRef;
-  /** The saved endpoint in view, or undefined while the page reads AWS. */
+  /**
+   * What every storage query on the page is keyed by. Null on a `/storage`
+   * page while no endpoint is saved, so nothing asks AWS on its behalf.
+   */
+  readonly connection: ConnectionRef | null;
+  /** The saved endpoint in view, or undefined on an AWS page. */
   readonly endpointId: string | undefined;
 }
 
 /**
- * The storage system an `/s3/...` page reads.
+ * The storage system a bucket page reads.
  *
- * A `connection` search param names a saved endpoint; without one the page
- * reads AWS through the profile and region in the title bar. Keeping it in the
- * URL is what lets a pinned bucket or a shared link come back to the same
- * endpoint it was recorded on.
+ * `/s3` pages read AWS through the profile and region in the title bar.
+ * `/storage` pages read the saved endpoint a `connection` search param names,
+ * or the first one saved when the link names none. Keeping it in the URL is
+ * what lets a pinned bucket or a shared link come back to the same endpoint.
  */
-export function useS3Connection(): S3PageConnection {
-  const { connection: endpointId } = useSearch({ strict: false }) as { connection?: string };
+export function useS3Connection(base: StorageBase): S3PageConnection {
+  const { connection: named } = useSearch({ strict: false }) as { connection?: string };
+  const saved = useS3Connections();
   const aws = useAwsScope();
+  const endpointId = base === "/storage" ? (named ?? saved[0]?.id) : undefined;
   return React.useMemo(
-    () => ({
-      connection: endpointId ? s3EndpointRef(endpointId) : awsConnectionRef(aws),
-      endpointId,
-    }),
-    [endpointId, aws],
+    () =>
+      base === "/s3"
+        ? { connection: awsConnectionRef(aws), endpointId: undefined }
+        : { connection: endpointId ? s3EndpointRef(endpointId) : null, endpointId },
+    [base, endpointId, aws],
   );
 }

@@ -15,10 +15,10 @@ import { trpc } from "~/lib/trpc";
 /**
  * The S3 endpoints this machine knows about.
  *
- * S3 is the one service that can be pointed somewhere other than AWS, because
- * its API is what on prem object storage implements. Everything a private one
- * needs that AWS does not - a URL, keys, a CA, a client certificate - is
- * described per endpoint here.
+ * S3's API is what on prem object storage implements, so one bucket browser
+ * serves AWS and these alike. Everything a private one needs that AWS does
+ * not - a URL, keys, a CA, a client certificate - is described per endpoint
+ * here.
  */
 export function ConnectionsList() {
   const navigate = useNavigate();
@@ -56,8 +56,8 @@ export function ConnectionsList() {
 
       {rows.length === 0 ? (
         <p className="px-3.5 py-4 text-[12.5px] text-muted-foreground">
-          S3 reads the account the current profile belongs to. Add an endpoint to browse an S3
-          compatible server on your own network instead.
+          Add an endpoint to browse an S3 compatible server on your own network: MinIO, Ceph, Garage
+          or a NAS. It needs no AWS account.
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
@@ -83,7 +83,7 @@ export function ConnectionsList() {
                       variant="ghost"
                       onClick={() =>
                         void navigate({
-                          to: "/s3/buckets",
+                          to: "/storage/buckets",
                           search: { connection: connection.id },
                         })
                       }

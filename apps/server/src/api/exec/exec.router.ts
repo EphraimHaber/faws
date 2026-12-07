@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+
+import { sshMachineInputSchema } from "@faws/contracts";
 import { listExecTargets, listSshHosts, readSshConfig } from "@faws/core";
 import { z } from "zod";
 
@@ -5,6 +8,8 @@ import { guard, publicProcedure, router, scopeInput } from "../../trpc/index.ts"
 import { deleteRecording, listRecordings } from "./recorder.ts";
 import { listSessions } from "./session.registry.ts";
 import { resolveSessionPlugin } from "@faws/provider-aws/server";
+
+import { settingsStore } from "../settings/settings.instance.ts";
 
 /**
  * Everything about shells that is a question rather than a stream.
@@ -32,6 +37,31 @@ export const execRouter = router({
 
   /** Host aliases from ~/.ssh/config, for the new-session picker. */
   sshHosts: publicProcedure.query(() => listSshHosts(readSshConfig())),
+
+  /**
+   * Saved SSH machines. They live in the settings snapshot, which every window
+   * already has, so there is no query for the list: only these two writes.
+   *
+   * Local configuration, not a change on any machine, so read-only mode does
+   * not refuse them, the same as saving an S3 endpoint.
+   */
+  machines: router({
+    save: publicProcedure
+      .meta({ effect: "local" })
+      .input(sshMachineInputSchema)
+      .mutation(({ input }) => {
+        const machine = { ...input, id: input.id ?? randomUUID() };
+        settingsStore().applySshMachine({ op: "save", machine });
+        return machine;
+      }),
+    remove: publicProcedure
+      .meta({ effect: "local" })
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ input }) => {
+        settingsStore().applySshMachine({ op: "remove", id: input.id });
+        return { ok: true } as const;
+      }),
+  }),
 
   sessions: publicProcedure.query(() => listSessions()),
 

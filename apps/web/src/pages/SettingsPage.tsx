@@ -114,19 +114,19 @@ export function SettingsPage() {
         </KeyValueGrid>
       </Panel>
 
-      {/* Pointers rather than the lists themselves: endpoints belong to S3 and
+      {/* Pointers rather than the lists themselves: endpoints belong to Storage and
           recordings to Sessions, but Settings is where people look for both,
           and a thing that is simply absent from here reads as removed. */}
       <Panel className="shrink-0">
         <PanelHeader>
           <PanelTitle>S3 endpoints</PanelTitle>
-          <Link to="/s3/connections" className={cn(textActionClass, "ml-auto")}>
+          <Link to="/storage/endpoints" className={cn(textActionClass, "ml-auto")}>
             manage endpoints
           </Link>
         </PanelHeader>
         <p className="px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
-          S3 compatible servers on your own network are managed under S3, alongside the buckets they
-          serve.
+          S3 compatible servers on your own network are managed under Storage, alongside the buckets
+          they serve.
         </p>
       </Panel>
 
