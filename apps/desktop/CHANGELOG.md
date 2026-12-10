@@ -1,5 +1,11 @@
 # @faws/desktop
 
+## 0.4.1
+
+### Patch Changes
+
+- [`f038588`](https://github.com/EphraimHaber/faws/commit/f038588f0f9bf06f62dee7c7eb81459b8e831041) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Build the Apple silicon download on an Apple silicon machine and publish the Windows download again
+
 ## 0.4.0
 
 ### Minor Changes
