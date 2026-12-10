@@ -82,6 +82,33 @@ export function describeSqlDatabasePort(name: string, harness: () => SqlDatabase
       ]);
     });
 
+    it("lists relations across every schema that is not the engine's own", async () => {
+      const relations = await port.relations(ref, null);
+      const fixture = relations.filter(
+        (relation) => relation.schema === SQL_DATABASE_FIXTURE.schema,
+      );
+      expect(fixture.map((relation) => relation.name)).toEqual([
+        "adults",
+        "notes",
+        "people",
+        "pets",
+      ]);
+      const schemas = await port.schemas(ref);
+      const system = new Set(
+        schemas.filter((schema) => schema.system).map((schema) => schema.name),
+      );
+      expect(relations.some((relation) => system.has(relation.schema))).toBe(false);
+    });
+
+    it("lists the server's databases and roles, marking the current ones", async () => {
+      const databases = await port.databases(ref);
+      expect(databases.filter((database) => database.current)).toHaveLength(1);
+      const roles = await port.roles(ref);
+      const current = roles.filter((role) => role.current);
+      expect(current).toHaveLength(1);
+      expect(current[0]!.canLogin).toBe(true);
+    });
+
     it("describes keys in both directions", async () => {
       const detail = await port.describe(ref, people);
       expect(detail.primaryKey).toEqual(["id"]);

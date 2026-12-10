@@ -5,7 +5,7 @@
  */
 import { isIP } from "node:net";
 
-import type { PostgresConnection } from "@faws/contracts";
+import { parsePostgresRefId, type PostgresConnection } from "@faws/contracts";
 import { DomainError } from "@faws/kit";
 import { createLogger } from "@faws/kit/server";
 import pg from "pg";
@@ -62,35 +62,37 @@ interface Entry {
 
 const pools = new Map<string, Promise<Entry>>();
 
-async function build(id: string): Promise<Entry> {
-  const connection = await postgresConnections().get(id);
-  if (!connection) throw new PostgresConnectionNotFoundError(id);
-  const password = await postgresPasswords().read(id);
+/** keyed by the ref id, so each database on one server gets its own pool. */
+async function build(refId: string): Promise<Entry> {
+  const { connection, password } = await resolveConnection(refId);
   const pool = new pg.Pool({
     ...clientConfig(connection, password),
     max: 4,
     idleTimeoutMillis: 30_000,
   });
   // an idle client losing its socket is reported here; without a listener it would crash the server
-  pool.on("error", (err) => log.warn({ id, err: err.message }, "idle postgres client failed"));
+  pool.on("error", (err) =>
+    log.warn({ id: connection.id, err: err.message }, "idle postgres client failed"),
+  );
   return { pool, revision: connection.revision, connection };
 }
 
-async function entryFor(id: string): Promise<Entry> {
+async function entryFor(refId: string): Promise<Entry> {
+  const { connection: id } = parsePostgresRefId(refId);
   const current = await postgresConnections().get(id);
   if (!current) {
     await invalidatePool(id);
     throw new PostgresConnectionNotFoundError(id);
   }
-  const cached = pools.get(id);
+  const cached = pools.get(refId);
   if (cached) {
     const entry = await cached.catch(() => null);
     if (entry && entry.revision === current.revision) return entry;
-    await invalidatePool(id);
+    await closePool(refId);
   }
-  const next = build(id);
-  pools.set(id, next);
-  next.catch(() => pools.delete(id));
+  const next = build(refId);
+  pools.set(refId, next);
+  next.catch(() => pools.delete(refId));
   return next;
 }
 
@@ -159,14 +161,33 @@ export async function inTransaction<T>(
   }
 }
 
-export async function invalidatePool(id: string): Promise<void> {
-  const cached = pools.get(id);
-  pools.delete(id);
+async function closePool(refId: string): Promise<void> {
+  const cached = pools.get(refId);
+  pools.delete(refId);
   if (!cached) return;
   const entry = await cached.catch(() => null);
   await entry?.pool.end().catch(() => undefined);
 }
 
+/** closes the saved connection's pools, one per database it was opened on. */
+export async function invalidatePool(id: string): Promise<void> {
+  const keys = [...pools.keys()].filter((key) => parsePostgresRefId(key).connection === id);
+  await Promise.all(keys.map((key) => closePool(key)));
+}
+
 export async function closeAllPools(): Promise<void> {
-  await Promise.all([...pools.keys()].map((id) => invalidatePool(id)));
+  await Promise.all([...pools.keys()].map((key) => closePool(key)));
+}
+
+/** the saved record with the ref's database in place of the saved one, for tools outside the pool. */
+export async function resolveConnection(
+  refId: string,
+): Promise<{ connection: PostgresConnection; password: string | null }> {
+  const { connection: id, database } = parsePostgresRefId(refId);
+  const saved = await postgresConnections().get(id);
+  if (!saved) throw new PostgresConnectionNotFoundError(id);
+  return {
+    connection: database ? { ...saved, database } : saved,
+    password: await postgresPasswords().read(id),
+  };
 }

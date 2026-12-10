@@ -4,7 +4,13 @@
  */
 import { Readable } from "node:stream";
 
-import { connectionRefSchema, sqlFilterSchema, sqlSortSchema, type SqlCell } from "@faws/kit";
+import {
+  connectionRefSchema,
+  SQL_BACKUP_FORMATS,
+  sqlFilterSchema,
+  sqlSortSchema,
+  type SqlCell,
+} from "@faws/kit";
 import { assertProviderEnabled, sqlDatabaseFor } from "@faws/kit/server";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -20,6 +26,12 @@ const exportQuery = z.object({
   /** json, so a nested filter survives the query string. */
   filter: z.string().max(200_000).optional(),
   sort: z.string().max(10_000).optional(),
+});
+
+const backupQuery = z.object({
+  provider: connectionRefSchema.shape.provider,
+  connection: connectionRefSchema.shape.id,
+  format: z.enum(SQL_BACKUP_FORMATS).default("plain"),
 });
 
 function csvField(value: SqlCell): string {
@@ -107,5 +119,33 @@ export async function sqlExportRoutes(server: FastifyInstance): Promise<void> {
       .header("content-disposition", `attachment; filename="${name}"`)
       .header("x-content-type-options", "nosniff")
       .send(Readable.from(body()));
+  });
+  // a dump only reads, so it needs no write switch, like a table export
+  server.get("/api/sql/backup", async (request, reply) => {
+    const parsed = backupQuery.safeParse(request.query);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: "BadRequest", message: parsed.error.message });
+    }
+    const ref = { provider: parsed.data.provider, id: parsed.data.connection };
+    const abort = new AbortController();
+    reply.raw.once("close", () => abort.abort());
+    try {
+      assertProviderEnabled(ref.provider);
+      const port = sqlDatabaseFor(ref);
+      if (!port.backup) {
+        return reply
+          .status(404)
+          .send({ error: "NOT_FOUND", message: "This database offers no backup." });
+      }
+      const backup = await port.backup(ref, { format: parsed.data.format, signal: abort.signal });
+      return reply
+        .header("content-type", backup.contentType)
+        .header("content-disposition", `attachment; filename="${backup.fileName}"`)
+        .header("x-content-type-options", "nosniff")
+        .send(backup.stream);
+    } catch (err) {
+      const error = toTrpcError(err);
+      return reply.status(statusOf(error.code)).send({ error: error.code, message: error.message });
+    }
   });
 }

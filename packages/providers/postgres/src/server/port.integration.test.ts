@@ -7,8 +7,9 @@
 import { postgresConnectionRef } from "@faws/contracts";
 import { describeSqlDatabasePort, SQL_DATABASE_FIXTURE } from "@faws/kit/testing";
 import pg from "pg";
-import { afterAll, beforeAll, describe } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { pgDumpPath } from "./backup.ts";
 import { closeAllPools } from "./pool.ts";
 import { postgresPort } from "./port.ts";
 import { createMemoryPostgresStores, registerPostgresStores } from "./stores.ts";
@@ -74,4 +75,54 @@ describe.skipIf(!url)("postgres against a real server", () => {
       await admin.query(seed());
     },
   }));
+  describe("another database on the same server", () => {
+    const other = "faws_integration_other";
+
+    beforeAll(async () => {
+      await admin.query(`DROP DATABASE IF EXISTS ${other}`);
+      await admin.query(`CREATE DATABASE ${other}`);
+    });
+
+    afterAll(async () => {
+      await closeAllPools();
+      await admin.query(`DROP DATABASE IF EXISTS ${other} WITH (FORCE)`);
+    });
+
+    it("opens it through the same saved connection", async () => {
+      const otherRef = postgresConnectionRef(ref.id, other);
+      const ping = await postgresPort.ping(otherRef);
+      expect(ping.database).toBe(other);
+      const databases = await postgresPort.databases(otherRef);
+      expect(databases.find((database) => database.current)?.name).toBe(other);
+    });
+  });
+
+  let dumpable = true;
+  try {
+    pgDumpPath();
+  } catch {
+    dumpable = false;
+  }
+
+  it.skipIf(!dumpable)("dumps the database with pg_dump", async () => {
+    await admin.query(seed());
+    const backup = await postgresPort.backup!(ref, {
+      format: "plain",
+      signal: new AbortController().signal,
+    });
+    const chunks: Buffer[] = [];
+    for await (const chunk of backup.stream) chunks.push(chunk as Buffer);
+    const script = Buffer.concat(chunks).toString("utf8");
+    expect(backup.fileName).toMatch(/\.sql$/);
+    expect(script).toContain(`CREATE TABLE ${SQL_DATABASE_FIXTURE.schema}.people`);
+  });
+
+  it.skipIf(!dumpable)("reports what pg_dump printed when it fails", async () => {
+    await expect(
+      postgresPort.backup!(postgresConnectionRef(ref.id, "faws_no_such_database"), {
+        format: "custom",
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow(/faws_no_such_database/);
+  });
 });

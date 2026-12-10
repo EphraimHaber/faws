@@ -8,8 +8,16 @@ import { z } from "zod";
 
 export const POSTGRES_PROVIDER = "postgres";
 
-export function postgresConnectionRef(id: string): ConnectionRef {
-  return { provider: POSTGRES_PROVIDER, id };
+/** a database other than the saved one rides in the id after a slash; connection ids never hold one. */
+export function postgresConnectionRef(id: string, database?: string | null): ConnectionRef {
+  return { provider: POSTGRES_PROVIDER, id: database ? `${id}/${database}` : id };
+}
+
+export function parsePostgresRefId(id: string): { connection: string; database: string | null } {
+  const slash = id.indexOf("/");
+  return slash === -1
+    ? { connection: id, database: null }
+    : { connection: id.slice(0, slash), database: id.slice(slash + 1) || null };
 }
 
 /**

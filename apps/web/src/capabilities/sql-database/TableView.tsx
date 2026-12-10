@@ -38,15 +38,7 @@ import {
   type PendingEdits,
 } from "~/capabilities/sql-database/edits";
 import { FilterBuilder } from "~/capabilities/sql-database/FilterBuilder";
-import {
-  cycleSort,
-  describeFilter,
-  equalsFilter,
-  parseFilter,
-  parseSort,
-  serializeFilter,
-  serializeSort,
-} from "~/capabilities/sql-database/filters";
+import { cycleSort, describeFilter, equalsFilter } from "~/capabilities/sql-database/filters";
 import { KIND_LABELS, literal, rowCountLabel } from "~/capabilities/sql-database/format";
 import { RowPanel } from "~/capabilities/sql-database/RowPanel";
 import { RowsGrid, type GridColumn } from "~/capabilities/sql-database/RowsGrid";
@@ -62,8 +54,8 @@ import { resolveServerOrigin } from "~/lib/apiUrl";
 import { trpc } from "~/lib/trpc";
 
 export interface TableSearch {
-  readonly filter?: string | undefined;
-  readonly sort?: string | undefined;
+  readonly filter?: SqlFilter | undefined;
+  readonly sort?: SqlSort[] | undefined;
   readonly page?: number | undefined;
   readonly size?: number | undefined;
   readonly tab?: "data" | "structure" | undefined;
@@ -85,6 +77,12 @@ function exportUrl(
   if (filter) url.searchParams.set("filter", JSON.stringify(filter));
   if (sort.length > 0) url.searchParams.set("sort", JSON.stringify(sort));
   return url.toString();
+}
+
+const NO_SORT: SqlSort[] = [];
+
+function emptyToUndefined(sort: SqlSort[]): SqlSort[] | undefined {
+  return sort.length > 0 ? sort : undefined;
 }
 
 function download(url: string, name: string): void {
@@ -157,8 +155,8 @@ function TableData({
   const { ref, routes } = useSqlDatabase();
   const queryClient = useQueryClient();
   const table = { schema: relation.schema, table: relation.name };
-  const filter = React.useMemo(() => parseFilter(search.filter), [search.filter]);
-  const sort = React.useMemo(() => parseSort(search.sort), [search.sort]);
+  const filter = search.filter ?? null;
+  const sort = search.sort ?? NO_SORT;
   const size = (SQL_PAGE_SIZES as ReadonlyArray<number>).includes(search.size ?? 0)
     ? search.size!
     : 100;
@@ -226,11 +224,11 @@ function TableData({
   const setFilter = (next: SqlFilter | null) => {
     setEditingFilter(false);
     setOpenRow(null);
-    onSearch({ ...search, filter: serializeFilter(next), page: undefined });
+    onSearch({ ...search, filter: next ?? undefined, page: undefined });
   };
   const follow = (key: SqlForeignKey, value: string) =>
     routes.table(key.target, {
-      filter: serializeFilter(equalsFilter(key.targetColumns[0]!, value))!,
+      filter: equalsFilter(key.targetColumns[0]!, value),
     });
 
   const pending = pendingCount(edits);
@@ -423,7 +421,7 @@ function TableData({
             onSort={(column, additive) =>
               onSearch({
                 ...search,
-                sort: serializeSort(cycleSort(sort, column, additive)),
+                sort: emptyToUndefined(cycleSort(sort, column, additive)),
                 page: undefined,
               })
             }

@@ -35,6 +35,42 @@ export interface SqlSchemaSummary {
   readonly system: boolean;
 }
 
+export interface SqlDatabaseSummary {
+  readonly name: string;
+  readonly owner: string;
+  readonly encoding: string;
+  /** null when the user may not connect to it, which the size needs. */
+  readonly sizeBytes: number | null;
+  /** the database this connection reads. */
+  readonly current: boolean;
+  readonly canConnect: boolean;
+  readonly isTemplate: boolean;
+  readonly comment: string | null;
+}
+
+export interface SqlRole {
+  readonly name: string;
+  readonly canLogin: boolean;
+  readonly superuser: boolean;
+  readonly createDatabase: boolean;
+  readonly createRole: boolean;
+  readonly replication: boolean;
+  readonly bypassRowSecurity: boolean;
+  readonly inherit: boolean;
+  /** null when unlimited. */
+  readonly connectionLimit: number | null;
+  readonly validUntil: string | null;
+  readonly memberOf: string[];
+  /** roles the engine ships with, such as `pg_read_all_data`. */
+  readonly system: boolean;
+  /** the role this connection signed in as. */
+  readonly current: boolean;
+  readonly comment: string | null;
+}
+
+export const SQL_BACKUP_FORMATS = ["plain", "custom"] as const;
+export type SqlBackupFormat = (typeof SQL_BACKUP_FORMATS)[number];
+
 export interface SqlRelationSummary {
   readonly schema: string;
   readonly name: string;

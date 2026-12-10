@@ -6,11 +6,13 @@ import type {
   SqlColumn,
   SqlConstraint,
   SqlConstraintKind,
+  SqlDatabaseSummary,
   SqlForeignKey,
   SqlIndex,
   SqlRelationDetail,
   SqlRelationKind,
   SqlRelationSummary,
+  SqlRole,
   SqlSchemaGraph,
   SqlSchemaSummary,
   SqlTableRef,
@@ -29,6 +31,15 @@ const RELKINDS: Record<string, SqlRelationKind> = {
 };
 
 const SYSTEM_SCHEMA = `(n.nspname OPERATOR(pg_catalog.=) 'information_schema' OR n.nspname OPERATOR(pg_catalog.~) '^pg_')`;
+
+/** one client runs one query at a time; pg 9 refuses overlapping ones. */
+async function inOrder<T extends Array<() => Promise<unknown>>>(
+  steps: [...T],
+): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const results: unknown[] = [];
+  for (const step of steps) results.push(await step());
+  return results as { [K in keyof T]: Awaited<ReturnType<T[K]>> };
+}
 
 /** maps a type to how the renderer shows it, from its name and `typcategory`. */
 export function categorize(typname: string, typcategory: string): SqlValueCategory {
@@ -123,16 +134,17 @@ function toSummary(row: RelationRow): SqlRelationSummary {
 
 export async function listRelations(
   client: pg.ClientBase,
-  schema: string,
+  schema: string | null,
 ): Promise<SqlRelationSummary[]> {
   const { rows } = await client.query<RelationRow>(
     `SELECT ${RELATION_COLUMNS}
        FROM pg_catalog.pg_class c
        JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
-      WHERE n.nspname OPERATOR(pg_catalog.=) $1
+      WHERE ($1::text IS NULL AND NOT ${SYSTEM_SCHEMA} OR n.nspname OPERATOR(pg_catalog.=) $1)
         AND c.relkind OPERATOR(pg_catalog.=) ANY (ARRAY['r','p','v','m','f']::"char"[])
         AND NOT c.relispartition
-      ORDER BY c.relname`,
+        AND n.nspname OPERATOR(pg_catalog.!~) '^pg_(toast|temp_)'
+      ORDER BY n.nspname, c.relname`,
     [schema],
   );
   return rows.map(toSummary);
@@ -268,48 +280,54 @@ export async function describeRelation(
   if (!row) throw new PostgresRequestError(`${ref.schema}.${ref.table} does not exist.`);
   const oid = row.oid;
 
-  const [columns, foreignKeys, referencedBy, indexes, constraints, view] = await Promise.all([
-    client.query<ColumnRow>(
-      `${COLUMN_QUERY} AND a.attrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY a.attnum`,
-      [oid],
-    ),
-    client.query<ForeignKeyRow>(
-      `${FOREIGN_KEY_QUERY} AND con.conrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY con.conname`,
-      [oid],
-    ),
-    client.query<ForeignKeyRow>(
-      `${FOREIGN_KEY_QUERY} AND con.confrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY sn.nspname, sc.relname, con.conname`,
-      [oid],
-    ),
-    client.query<{
-      name: string;
-      definition: string;
-      unique: string;
-      primary: string;
-      size: string | null;
-    }>(
-      `SELECT ic.relname AS name, pg_catalog.pg_get_indexdef(i.indexrelid) AS definition,
+  const [columns, foreignKeys, referencedBy, indexes, constraints, view] = await inOrder([
+    () =>
+      client.query<ColumnRow>(
+        `${COLUMN_QUERY} AND a.attrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY a.attnum`,
+        [oid],
+      ),
+    () =>
+      client.query<ForeignKeyRow>(
+        `${FOREIGN_KEY_QUERY} AND con.conrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY con.conname`,
+        [oid],
+      ),
+    () =>
+      client.query<ForeignKeyRow>(
+        `${FOREIGN_KEY_QUERY} AND con.confrelid OPERATOR(pg_catalog.=) $1::oid ORDER BY sn.nspname, sc.relname, con.conname`,
+        [oid],
+      ),
+    () =>
+      client.query<{
+        name: string;
+        definition: string;
+        unique: string;
+        primary: string;
+        size: string | null;
+      }>(
+        `SELECT ic.relname AS name, pg_catalog.pg_get_indexdef(i.indexrelid) AS definition,
               i.indisunique AS unique, i.indisprimary AS primary,
               pg_catalog.pg_relation_size(i.indexrelid) AS size
          FROM pg_catalog.pg_index i
          JOIN pg_catalog.pg_class ic ON ic.oid OPERATOR(pg_catalog.=) i.indexrelid
         WHERE i.indrelid OPERATOR(pg_catalog.=) $1::oid
         ORDER BY i.indisprimary DESC, ic.relname`,
-      [oid],
-    ),
-    client.query<{ name: string; kind: string; definition: string }>(
-      `SELECT conname AS name, contype AS kind, pg_catalog.pg_get_constraintdef(oid) AS definition
+        [oid],
+      ),
+    () =>
+      client.query<{ name: string; kind: string; definition: string }>(
+        `SELECT conname AS name, contype AS kind, pg_catalog.pg_get_constraintdef(oid) AS definition
          FROM pg_catalog.pg_constraint
         WHERE conrelid OPERATOR(pg_catalog.=) $1::oid
         ORDER BY contype, conname`,
-      [oid],
-    ),
-    row.kind === "v" || row.kind === "m"
-      ? client.query<{ definition: string }>(
-          `SELECT pg_catalog.pg_get_viewdef($1::oid, true) AS definition`,
-          [oid],
-        )
-      : Promise.resolve(null),
+        [oid],
+      ),
+    () =>
+      row.kind === "v" || row.kind === "m"
+        ? client.query<{ definition: string }>(
+            `SELECT pg_catalog.pg_get_viewdef($1::oid, true) AS definition`,
+            [oid],
+          )
+        : Promise.resolve(null),
   ]);
 
   const detailColumns = columns.rows.map(toColumn);
@@ -340,31 +358,34 @@ export async function describeRelation(
 }
 
 export async function schemaGraph(client: pg.ClientBase, schema: string): Promise<SqlSchemaGraph> {
-  const [relations, columns, foreignKeys] = await Promise.all([
-    client.query<{ oid: string; name: string; kind: string }>(
-      `SELECT c.oid::text AS oid, c.relname AS name, c.relkind AS kind
+  const [relations, columns, foreignKeys] = await inOrder([
+    () =>
+      client.query<{ oid: string; name: string; kind: string }>(
+        `SELECT c.oid::text AS oid, c.relname AS name, c.relkind AS kind
          FROM pg_catalog.pg_class c
          JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
         WHERE n.nspname OPERATOR(pg_catalog.=) $1
           AND c.relkind OPERATOR(pg_catalog.=) ANY (ARRAY['r','p','v','m','f']::"char"[])
           AND NOT c.relispartition
         ORDER BY c.relname`,
-      [schema],
-    ),
-    client.query<ColumnRow>(
-      `${COLUMN_QUERY}
+        [schema],
+      ),
+    () =>
+      client.query<ColumnRow>(
+        `${COLUMN_QUERY}
          AND a.attrelid OPERATOR(pg_catalog.=) ANY (
            SELECT c.oid FROM pg_catalog.pg_class c
              JOIN pg_catalog.pg_namespace n ON n.oid OPERATOR(pg_catalog.=) c.relnamespace
             WHERE n.nspname OPERATOR(pg_catalog.=) $1)
        ORDER BY a.attrelid, a.attnum`,
-      [schema],
-    ),
-    client.query<ForeignKeyRow>(
-      `${FOREIGN_KEY_QUERY} AND (sn.nspname OPERATOR(pg_catalog.=) $1 OR tn.nspname OPERATOR(pg_catalog.=) $1)
+        [schema],
+      ),
+    () =>
+      client.query<ForeignKeyRow>(
+        `${FOREIGN_KEY_QUERY} AND (sn.nspname OPERATOR(pg_catalog.=) $1 OR tn.nspname OPERATOR(pg_catalog.=) $1)
        ORDER BY sc.relname, con.conname`,
-      [schema],
-    ),
+        [schema],
+      ),
   ]);
 
   const byRelation = new Map<string, ColumnRow[]>();
@@ -416,4 +437,90 @@ export async function typeCategories(
       { name: row.name, category: categorize(row.typname, row.typcategory) },
     ]),
   );
+}
+
+export async function listDatabases(client: pg.ClientBase): Promise<SqlDatabaseSummary[]> {
+  const { rows } = await client.query<{
+    name: string;
+    owner: string;
+    encoding: string;
+    size: string | null;
+    current: string;
+    can_connect: string;
+    is_template: string;
+    comment: string | null;
+  }>(`
+    SELECT d.datname AS name,
+           pg_catalog.pg_get_userbyid(d.datdba) AS owner,
+           pg_catalog.pg_encoding_to_char(d.encoding) AS encoding,
+           CASE WHEN pg_catalog.has_database_privilege(d.oid, 'CONNECT')
+                THEN pg_catalog.pg_database_size(d.oid) END AS size,
+           d.datname OPERATOR(pg_catalog.=) pg_catalog.current_database() AS current,
+           d.datallowconn AND pg_catalog.has_database_privilege(d.oid, 'CONNECT') AS can_connect,
+           d.datistemplate AS is_template,
+           pg_catalog.shobj_description(d.oid, 'pg_database') AS comment
+      FROM pg_catalog.pg_database d
+     ORDER BY d.datistemplate, d.datname`);
+  return rows.map((row) => ({
+    name: row.name,
+    owner: row.owner,
+    encoding: row.encoding,
+    sizeBytes: row.size === null ? null : Number(row.size),
+    current: row.current === "true",
+    canConnect: row.can_connect === "true",
+    isTemplate: row.is_template === "true",
+    comment: row.comment,
+  }));
+}
+
+export async function listRoles(client: pg.ClientBase): Promise<SqlRole[]> {
+  const { rows } = await client.query<{
+    name: string;
+    can_login: string;
+    superuser: string;
+    create_db: string;
+    create_role: string;
+    replication: string;
+    bypass_rls: string;
+    inherit: string;
+    connection_limit: string;
+    valid_until: string | null;
+    member_of: string;
+    current: string;
+    comment: string | null;
+  }>(`
+    SELECT r.rolname AS name,
+           r.rolcanlogin AS can_login,
+           r.rolsuper AS superuser,
+           r.rolcreatedb AS create_db,
+           r.rolcreaterole AS create_role,
+           r.rolreplication AS replication,
+           r.rolbypassrls AS bypass_rls,
+           r.rolinherit AS inherit,
+           r.rolconnlimit AS connection_limit,
+           r.rolvaliduntil AS valid_until,
+           pg_catalog.to_json(ARRAY(SELECT g.rolname FROM pg_catalog.pg_auth_members m
+                   JOIN pg_catalog.pg_roles g ON g.oid OPERATOR(pg_catalog.=) m.roleid
+                  WHERE m.member OPERATOR(pg_catalog.=) r.oid
+                  ORDER BY g.rolname)::text[]) AS member_of,
+           r.rolname OPERATOR(pg_catalog.=) current_user AS current,
+           pg_catalog.shobj_description(r.oid, 'pg_authid') AS comment
+      FROM pg_catalog.pg_roles r
+     ORDER BY r.rolname OPERATOR(pg_catalog.~) '^pg_', r.rolname`);
+  return rows.map((row) => ({
+    name: row.name,
+    canLogin: row.can_login === "true",
+    superuser: row.superuser === "true",
+    createDatabase: row.create_db === "true",
+    createRole: row.create_role === "true",
+    replication: row.replication === "true",
+    bypassRowSecurity: row.bypass_rls === "true",
+    inherit: row.inherit === "true",
+    connectionLimit: Number(row.connection_limit) < 0 ? null : Number(row.connection_limit),
+    validUntil: row.valid_until === "infinity" ? null : row.valid_until,
+    memberOf: JSON.parse(row.member_of) as string[],
+    system: row.name.startsWith("pg_"),
+    current: row.current === "true",
+    comment: row.comment,
+  }));
 }

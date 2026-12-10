@@ -1,12 +1,13 @@
 import { useParams, useSearch } from "@tanstack/react-router";
 
+import type { ServerTab } from "~/capabilities/sql-database/connection";
 import type { TableSearch } from "~/capabilities/sql-database/TableView";
 import { DatabasePage } from "~/features/postgres/pages/DatabasePage";
 
 export function PostgresOverviewRoute() {
   const { connection } = useParams({ strict: false }) as { connection: string };
-  const { schema } = useSearch({ strict: false }) as { schema?: string };
-  return <DatabasePage connection={connection} view={{ mode: "overview", schema }} />;
+  const { schema, db } = useSearch({ strict: false }) as { schema?: string; db?: string };
+  return <DatabasePage connection={connection} db={db} view={{ mode: "overview", schema }} />;
 }
 
 export function PostgresTableRoute() {
@@ -15,10 +16,11 @@ export function PostgresTableRoute() {
     schema: string;
     table: string;
   };
-  const search = useSearch({ strict: false }) as TableSearch;
+  const { db, ...search } = useSearch({ strict: false }) as TableSearch & { db?: string };
   return (
     <DatabasePage
       connection={connection}
+      db={db}
       view={{ mode: "table", table: { schema, table }, search }}
     />
   );
@@ -26,8 +28,12 @@ export function PostgresTableRoute() {
 
 export function PostgresSqlRoute() {
   const { connection } = useParams({ strict: false }) as { connection: string };
-  const { schema, sql } = useSearch({ strict: false }) as { schema?: string; sql?: string };
-  return <DatabasePage connection={connection} view={{ mode: "console", schema, sql }} />;
+  const { schema, sql, db } = useSearch({ strict: false }) as {
+    schema?: string;
+    sql?: string;
+    db?: string;
+  };
+  return <DatabasePage connection={connection} db={db} view={{ mode: "console", schema, sql }} />;
 }
 
 export function PostgresDiagramRoute() {
@@ -35,5 +41,22 @@ export function PostgresDiagramRoute() {
     connection: string;
     schema: string;
   };
-  return <DatabasePage connection={connection} view={{ mode: "diagram", schema }} />;
+  const { db } = useSearch({ strict: false }) as { db?: string };
+  return <DatabasePage connection={connection} db={db} view={{ mode: "diagram", schema }} />;
+}
+
+export function PostgresServerRoute() {
+  const { connection } = useParams({ strict: false }) as { connection: string };
+  const { db, tab, q } = useSearch({ strict: false }) as {
+    db?: string;
+    tab?: ServerTab;
+    q?: string;
+  };
+  return (
+    <DatabasePage
+      connection={connection}
+      db={db}
+      view={{ mode: "server", tab: tab ?? "databases", query: q ?? "" }}
+    />
+  );
 }

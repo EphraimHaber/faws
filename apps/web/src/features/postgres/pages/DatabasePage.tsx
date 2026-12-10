@@ -4,10 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import * as React from "react";
 
-import { SqlDatabaseProvider, type SqlRoutes } from "~/capabilities/sql-database/connection";
+import {
+  SqlDatabaseProvider,
+  type ServerTab,
+  type SqlRoutes,
+} from "~/capabilities/sql-database/connection";
 import { DatabaseOverview } from "~/capabilities/sql-database/DatabaseOverview";
 import { DatabaseSidebar } from "~/capabilities/sql-database/DatabaseSidebar";
 import { SchemaDiagram } from "~/capabilities/sql-database/SchemaDiagram";
+import { ServerView } from "~/capabilities/sql-database/ServerView";
 import { SqlConsole } from "~/capabilities/sql-database/SqlConsole";
 import { TableView, type TableSearch } from "~/capabilities/sql-database/TableView";
 import { EmptyState } from "~/components/ui/empty";
@@ -23,12 +28,17 @@ export type DatabaseView =
       readonly schema?: string | undefined;
       readonly sql?: string | undefined;
     }
-  | { readonly mode: "diagram"; readonly schema: string };
+  | { readonly mode: "diagram"; readonly schema: string }
+  | { readonly mode: "server"; readonly tab: ServerTab; readonly query: string };
 
 /** the schema to open on: the one asked for, else public, else the first that is not a catalog. */
-function useDefaultSchema(connection: string, asked: string | undefined): string {
+function useDefaultSchema(
+  connection: string,
+  db: string | undefined,
+  asked: string | undefined,
+): string {
   const schemas = useQuery({
-    ...trpc.sql.schemas.queryOptions({ ref: postgresConnectionRef(connection) }),
+    ...trpc.sql.schemas.queryOptions({ ref: postgresConnectionRef(connection, db) }),
     enabled: !asked,
   });
   if (asked) return asked;
@@ -40,35 +50,71 @@ function useDefaultSchema(connection: string, asked: string | undefined): string
   );
 }
 
-export function DatabasePage({ connection, view }: { connection: string; view: DatabaseView }) {
+export function DatabasePage({
+  connection,
+  db,
+  view,
+}: {
+  connection: string;
+  /** a database other than the saved one, on the same server. */
+  db: string | undefined;
+  view: DatabaseView;
+}) {
   const navigate = useNavigate();
   const record = usePostgresConnection(connection);
-  const asked = view.mode === "table" ? view.table.schema : view.schema;
-  const schema = useDefaultSchema(connection, asked);
+  const asked =
+    view.mode === "table" ? view.table.schema : view.mode === "server" ? undefined : view.schema;
+  const schema = useDefaultSchema(connection, db, asked);
+  // the saved database needs no `db`, so links to it stay short
+  const dbSearch = React.useMemo(
+    () => (db && db !== record?.database ? { db } : {}),
+    [db, record?.database],
+  );
+  const databaseRef = React.useCallback(
+    (name: string) => postgresConnectionRef(connection, name === record?.database ? null : name),
+    [connection, record?.database],
+  );
 
   const routes = React.useMemo<SqlRoutes>(
     () => ({
       overview: () =>
-        void navigate({ to: "/postgres/databases/$connection", params: { connection } }),
+        void navigate({
+          to: "/postgres/databases/$connection",
+          params: { connection },
+          search: dbSearch,
+        }),
       table: (table, search) =>
         void navigate({
           to: "/postgres/databases/$connection/tables/$schema/$table",
           params: { connection, schema: table.schema, table: table.table },
-          search: search ?? {},
+          search: { ...dbSearch, ...search },
         }),
       console: (sql) =>
         void navigate({
           to: "/postgres/databases/$connection/sql",
           params: { connection },
-          search: { schema, ...(sql ? { sql } : {}) },
+          search: { ...dbSearch, schema, ...(sql ? { sql } : {}) },
         }),
       diagram: (target) =>
         void navigate({
           to: "/postgres/databases/$connection/diagram/$schema",
           params: { connection, schema: target },
+          search: dbSearch,
+        }),
+      server: (tab, query) =>
+        void navigate({
+          to: "/postgres/databases/$connection/server",
+          params: { connection },
+          search: { ...dbSearch, ...(tab ? { tab } : {}), ...(query ? { q: query } : {}) },
+        }),
+      database: (name) =>
+        void navigate({
+          to: "/postgres/databases/$connection",
+          params: { connection },
+          search: name === record?.database ? {} : { db: name },
         }),
     }),
-    [navigate, connection, schema],
+    [navigate, connection, schema, dbSearch, record?.database],
   );
 
   if (!record) {
@@ -87,12 +133,17 @@ export function DatabasePage({ connection, view }: { connection: string; view: D
       void navigate({
         to: "/postgres/databases/$connection",
         params: { connection },
-        search: { schema: next },
+        search: { ...dbSearch, schema: next },
       });
   };
 
   return (
-    <SqlDatabaseProvider connection={postgresConnectionRef(connection)} routes={routes}>
+    <SqlDatabaseProvider
+      key={db ?? ""}
+      connection={databaseRef(db ?? record.database)}
+      routes={routes}
+      databaseRef={databaseRef}
+    >
       <div className="flex min-h-0 flex-1 gap-3">
         <DatabaseSidebar
           schema={schema}
@@ -112,13 +163,26 @@ export function DatabasePage({ connection, view }: { connection: string; view: D
                 void navigate({
                   to: "/postgres/databases/$connection/tables/$schema/$table",
                   params: { connection, schema: view.table.schema, table: view.table.table },
-                  search,
+                  search: { ...dbSearch, ...search },
                   replace: true,
                 })
               }
             />
           ) : view.mode === "console" ? (
             <SqlConsole key={connection} schema={schema} initialSql={view.sql} />
+          ) : view.mode === "server" ? (
+            <ServerView
+              tab={view.tab}
+              query={view.query}
+              onChange={(tab, query) =>
+                void navigate({
+                  to: "/postgres/databases/$connection/server",
+                  params: { connection },
+                  search: { ...dbSearch, tab, ...(query ? { q: query } : {}) },
+                  replace: true,
+                })
+              }
+            />
           ) : (
             <SchemaDiagram schema={view.schema} />
           )}

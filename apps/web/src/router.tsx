@@ -15,6 +15,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 import * as React from "react";
+import { sqlFilterSchema, sqlSortSchema } from "@faws/kit";
 import { z } from "zod";
 
 import { AppHeader } from "~/components/AppHeader";
@@ -157,6 +158,10 @@ const PostgresTableRoute = lazyRouteComponent(
 const PostgresSqlRoute = lazyRouteComponent(
   () => import("~/features/postgres/pages/DatabaseRoutes"),
   "PostgresSqlRoute",
+);
+const PostgresServerRoute = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabaseRoutes"),
+  "PostgresServerRoute",
 );
 const PostgresDiagramRoute = lazyRouteComponent(
   () => import("~/features/postgres/pages/DatabaseRoutes"),
@@ -632,7 +637,12 @@ const postgresDatabasesRoute = createRoute({
   component: PostgresDatabasesPage,
 });
 
-const postgresSchemaSearch = z.object({
+/** `db` opens another database on the saved server than the one it names. */
+const postgresDbSearch = z.object({
+  db: z.string().min(1).max(256).optional().catch(undefined),
+});
+
+const postgresSchemaSearch = postgresDbSearch.extend({
   schema: z.string().max(256).optional().catch(undefined),
 });
 
@@ -643,10 +653,10 @@ const postgresDatabaseRoute = createRoute({
   component: PostgresOverviewRoute,
 });
 
-/** a table's filter and sort are json, so a link opens exactly the rows it was made from. */
-const postgresTableSearch = z.object({
-  filter: z.string().max(100_000).optional().catch(undefined),
-  sort: z.string().max(4000).optional().catch(undefined),
+/** filter and sort live in the link, so it opens exactly the rows it was made from. */
+const postgresTableSearch = postgresDbSearch.extend({
+  filter: sqlFilterSchema.optional().catch(undefined),
+  sort: z.array(sqlSortSchema).max(16).optional().catch(undefined),
   page: z.number().int().min(0).optional().catch(undefined),
   size: z.number().int().optional().catch(undefined),
   tab: z.enum(["data", "structure"]).optional().catch(undefined),
@@ -671,7 +681,18 @@ const postgresSqlRoute = createRoute({
 const postgresDiagramRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/postgres/databases/$connection/diagram/$schema",
+  validateSearch: postgresDbSearch,
   component: PostgresDiagramRoute,
+});
+
+const postgresServerRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases/$connection/server",
+  validateSearch: postgresDbSearch.extend({
+    tab: z.enum(["databases", "roles"]).optional().catch(undefined),
+    q: z.string().max(256).optional().catch(undefined),
+  }),
+  component: PostgresServerRoute,
 });
 
 const toolsIndexRoute = createRoute({
@@ -728,6 +749,7 @@ const routeTree = rootRoute.addChildren([
   postgresTableRoute,
   postgresSqlRoute,
   postgresDiagramRoute,
+  postgresServerRoute,
   cloudwatchIndexRoute,
   logGroupsRoute,
   logGroupRoute,

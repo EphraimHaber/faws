@@ -26,14 +26,17 @@ import Cursor from "pg-cursor";
 import type pg from "pg";
 
 import { classifyPgError, PostgresRequestError, PostgresRowChangedError } from "./errors.ts";
+import { pgDump } from "./backup.ts";
 import {
   describeRelation,
+  listDatabases,
   listRelations,
+  listRoles,
   listSchemas,
   schemaGraph,
   typeCategories,
 } from "./introspect.ts";
-import { inTransaction, textTypes, withSession, type Session } from "./pool.ts";
+import { inTransaction, resolveConnection, textTypes, withSession, type Session } from "./pool.ts";
 import {
   buildCellQuery,
   buildCountQuery,
@@ -168,6 +171,10 @@ export const postgresPort: SqlDatabasePort = {
       return rows[0]!;
     }),
 
+  databases: (ref) => browse(ref, ({ client }) => listDatabases(client)),
+
+  roles: (ref) => browse(ref, ({ client }) => listRoles(client)),
+
   schemas: (ref) => browse(ref, ({ client }) => listSchemas(client)),
 
   relations: (ref, schema) => browse(ref, ({ client }) => listRelations(client, schema)),
@@ -175,6 +182,11 @@ export const postgresPort: SqlDatabasePort = {
   describe: (ref, table) => {
     forgetDescriptions(ref);
     return browse(ref, (session) => relationDetail(ref, session, table));
+  },
+
+  backup: async (ref, options) => {
+    const { connection, password } = await resolveConnection(ref.id);
+    return pgDump(connection, password, options);
   },
 
   graph: (ref, schema) => browse(ref, ({ client }) => schemaGraph(client, schema)),

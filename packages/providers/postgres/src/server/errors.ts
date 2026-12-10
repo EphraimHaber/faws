@@ -35,6 +35,34 @@ export class PostgresConnectError extends DomainError {
   }
 }
 
+/** a client tool such as pg_dump is not installed where faws can find it. */
+export class PostgresToolMissingError extends DomainError {
+  readonly kind = "PostgresToolMissingError";
+  readonly status = "PRECONDITION_FAILED";
+  readonly tool: string;
+
+  constructor(tool: string, problem: string | null) {
+    super(problem ?? `${tool} was not found on this machine.`);
+    this.name = "PostgresToolMissingError";
+    this.tool = tool;
+  }
+
+  protected override details() {
+    return { tool: this.tool };
+  }
+}
+
+/** pg_dump ran and failed; the message is what it printed. */
+export class PostgresBackupError extends DomainError {
+  readonly kind = "PostgresBackupError";
+  readonly status = "PRECONDITION_FAILED";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "PostgresBackupError";
+  }
+}
+
 /** postgres refused a statement; carries what psql would show beside it. */
 export class PostgresQueryError extends DomainError {
   readonly kind = "PostgresQueryError";

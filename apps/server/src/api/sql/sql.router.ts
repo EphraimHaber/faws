@@ -25,12 +25,27 @@ export const sqlRouter = router({
     .input(onConnection)
     .query(({ input }) => guard(() => sqlDatabaseFor(input.ref).ping(input.ref))),
 
+  databases: sqlProcedure
+    .input(onConnection)
+    .query(({ input }) => guard(() => sqlDatabaseFor(input.ref).databases(input.ref))),
+
+  roles: sqlProcedure
+    .input(onConnection)
+    .query(({ input }) => guard(() => sqlDatabaseFor(input.ref).roles(input.ref))),
+
+  /** whether the provider can dump a database, so the renderer can offer it. */
+  features: sqlProcedure
+    .input(onConnection)
+    .query(({ input }) =>
+      guard(async () => ({ backup: sqlDatabaseFor(input.ref).backup !== undefined })),
+    ),
+
   schemas: sqlProcedure
     .input(onConnection)
     .query(({ input }) => guard(() => sqlDatabaseFor(input.ref).schemas(input.ref))),
 
   relations: sqlProcedure
-    .input(onSchema)
+    .input(onConnection.extend({ schema: z.string().min(1).max(256).nullable() }))
     .query(({ input }) =>
       guard(() => sqlDatabaseFor(input.ref).relations(input.ref, input.schema)),
     ),

@@ -11,7 +11,7 @@ import * as React from "react";
 
 import { useSqlDatabase } from "~/capabilities/sql-database/connection";
 import { inputText } from "~/capabilities/sql-database/edits";
-import { equalsFilter, serializeFilter } from "~/capabilities/sql-database/filters";
+import { equalsFilter } from "~/capabilities/sql-database/filters";
 import { readable } from "~/capabilities/sql-database/format";
 import { Button } from "~/components/ui/button";
 import { CopyIcon } from "~/components/ui/copy-button";
@@ -101,7 +101,7 @@ export function RowPanel({
                       className="flex cursor-pointer items-center gap-1.5 font-mono text-[11.5px] text-info hover:underline"
                       onClick={() =>
                         routes.table(key.source, {
-                          filter: serializeFilter(equalsFilter(key.columns[0]!, singleKeyValue))!,
+                          filter: equalsFilter(key.columns[0]!, singleKeyValue),
                         })
                       }
                     >

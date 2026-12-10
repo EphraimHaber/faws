@@ -1,14 +1,11 @@
 import {
   SQL_UNARY_OPERATORS,
-  sqlFilterSchema,
-  sqlSortSchema,
   type SqlFilter,
   type SqlFilterCondition,
   type SqlFilterOperator,
   type SqlSort,
   type SqlValueCategory,
 } from "@faws/kit";
-import { z } from "zod";
 
 export const OPERATOR_LABELS: Record<SqlFilterOperator, string> = {
   eq: "=",
@@ -54,34 +51,6 @@ export function isUnary(op: SqlFilterOperator): boolean {
 
 export function isCondition(filter: SqlFilter): filter is SqlFilterCondition {
   return "column" in filter;
-}
-
-export function parseFilter(text: string | undefined): SqlFilter | null {
-  if (!text) return null;
-  try {
-    return sqlFilterSchema.parse(JSON.parse(text));
-  } catch {
-    return null;
-  }
-}
-
-export function serializeFilter(filter: SqlFilter | null): string | undefined {
-  return filter ? JSON.stringify(filter) : undefined;
-}
-
-const sortListSchema = z.array(sqlSortSchema).max(16);
-
-export function parseSort(text: string | undefined): SqlSort[] {
-  if (!text) return [];
-  try {
-    return sortListSchema.parse(JSON.parse(text));
-  } catch {
-    return [];
-  }
-}
-
-export function serializeSort(sort: ReadonlyArray<SqlSort>): string | undefined {
-  return sort.length > 0 ? JSON.stringify(sort) : undefined;
 }
 
 /** clicking a header cycles ascending, descending, unsorted; shift adds to the existing order. */
