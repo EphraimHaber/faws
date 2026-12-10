@@ -1,5 +1,13 @@
 # @faws/desktop
 
+## 0.4.0
+
+### Minor Changes
+
+- [#19](https://github.com/EphraimHaber/faws/pull/19) [`51e7e9b`](https://github.com/EphraimHaber/faws/commit/51e7e9b8450657bb04bcff89619132842529416d) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Explore PostgreSQL databases: browse and filter tables, edit rows, run SQL and see the schema
+
+- [#19](https://github.com/EphraimHaber/faws/pull/19) [`9e2e6e9`](https://github.com/EphraimHaber/faws/commit/9e2e6e9f71fc112ed6b1a6c9bc8404825b455977) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Find any schema, table or role from the PostgreSQL sidebar, switch between the databases on a server, and back a database up with pg_dump
+
 ## 0.3.0
 
 ### Minor Changes
