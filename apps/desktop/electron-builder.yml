@@ -45,11 +45,9 @@ mac:
   # The zip is what the update check reads its metadata beside; the dmg is
   # what people download. Unsigned, so the arm64 build is ad-hoc signed by
   # default and the first launch needs right-click > Open.
-  target:
-    - target: dmg
-      arch: [arm64, x64]
-    - target: zip
-      arch: [arm64, x64]
+  # no arch here: an arch list would override --arm64/--x64, and native
+  # modules must be built on a runner of the arch they ship for.
+  target: [dmg, zip]
   artifactName: "${productName}-${version}-${arch}.${ext}"
 
 linux:

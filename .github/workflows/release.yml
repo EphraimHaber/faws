@@ -63,7 +63,7 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
-      - uses: jdx/mise-action@v3
+      - uses: jdx/mise-action@v5
         with:
           cache: true
 

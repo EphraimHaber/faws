@@ -41,7 +41,7 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
 
-      - uses: jdx/mise-action@v3
+      - uses: jdx/mise-action@v5
         with:
           cache: true
 
