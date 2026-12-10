@@ -22,6 +22,7 @@
 import {
   applyPatch,
   applyRecentOp,
+  applyPostgresConnectionOp,
   applyS3ConnectionOp,
   applySshMachineOp,
   applyTableLayoutOp,
@@ -32,6 +33,7 @@ import {
   type RecentOp,
   type SettingsPatch,
   type Settings,
+  type PostgresConnectionOp,
   type S3ConnectionOp,
   type SshMachineOp,
   type SettingsSnapshot,
@@ -80,6 +82,8 @@ export interface SettingsStore {
   applyS3Connection(op: S3ConnectionOp, originId?: string | null): SettingsSnapshot;
   /** Adds, replaces or removes one saved SSH machine, for the same reason. */
   applySshMachine(op: SshMachineOp, originId?: string | null): SettingsSnapshot;
+  /** adds, replaces or removes one saved postgres connection. */
+  applyPostgresConnection(op: PostgresConnectionOp, originId?: string | null): SettingsSnapshot;
   /**
    * Records a visit, pins, unpins or forgets a resource.
    *
@@ -307,6 +311,18 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
       const connections = applyS3ConnectionOp(s3.connections, op);
       return commit(
         { ...settings, providers: { ...settings.providers, s3: { ...s3, connections } } },
+        originId,
+      );
+    },
+
+    applyPostgresConnection(op, originId = null) {
+      const postgres = settings.providers.postgres;
+      const connections = applyPostgresConnectionOp(postgres.connections, op);
+      return commit(
+        {
+          ...settings,
+          providers: { ...settings.providers, postgres: { ...postgres, connections } },
+        },
         originId,
       );
     },

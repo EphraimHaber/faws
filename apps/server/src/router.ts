@@ -7,6 +7,7 @@ import {
   ecsRouter,
 } from "@faws/provider-aws/server";
 import { kubernetesServer } from "@faws/provider-kubernetes/server";
+import { postgresServer } from "@faws/provider-postgres/server";
 
 import { appRouter as hostAppRouter } from "./api/app/app.router.ts";
 import { desktopRouter } from "./api/desktop/desktop.router.ts";
@@ -16,6 +17,7 @@ import { providersRouter } from "./api/providers/providers.router.ts";
 import { storageRouter } from "./api/storage/storage.router.ts";
 import { trustRouter } from "./api/trust/trust.router.ts";
 import { settingsRouter } from "./api/settings/settings.router.ts";
+import { sqlRouter } from "./api/sql/sql.router.ts";
 import { router } from "./trpc/index.ts";
 
 /**
@@ -35,10 +37,11 @@ export const appRouter = router({
   ecs: ecsRouter,
   ecsActions: ecsActionsRouter,
   exec: execRouter,
-  ...mountProviders([kubernetesServer]),
+  ...mountProviders([kubernetesServer, postgresServer]),
   providers: providersRouter,
   s3Connections: s3ConnectionsRouter,
   settings: settingsRouter,
+  sql: sqlRouter,
   storage: storageRouter,
   trust: trustRouter,
 });

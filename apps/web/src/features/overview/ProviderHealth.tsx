@@ -7,6 +7,7 @@ import { TextAction, textActionClass } from "~/components/ui/text-action";
 import { EmptyState } from "~/components/ui/empty";
 import { openAddCluster } from "~/features/kube/loginDialogs";
 import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
+import { usePostgresConnections } from "~/features/postgres/usePostgresConnections";
 import { useS3Connections } from "~/features/s3/useS3Connections";
 import { trpc } from "~/lib/trpc";
 import { findProvider, type ProviderDefinition } from "~/services/registry";
@@ -58,6 +59,8 @@ function Tile({ id }: { id: ProviderId }) {
       return <KubernetesTile provider={provider} />;
     case "s3":
       return <StorageTile provider={provider} />;
+    case "postgres":
+      return <PostgresTile provider={provider} />;
   }
 }
 
@@ -155,6 +158,31 @@ function StorageTile({ provider }: { provider: ProviderDefinition }) {
       action={
         <Link to="/storage/endpoints" className={textActionClass}>
           {connections.length > 0 ? "manage endpoints" : "add an endpoint"}
+        </Link>
+      }
+    />
+  );
+}
+
+function PostgresTile({ provider }: { provider: ProviderDefinition }) {
+  const connections = usePostgresConnections();
+  return (
+    <HealthTile
+      provider={provider}
+      to="/postgres/databases"
+      tone={connections.length > 0 ? "success" : "neutral"}
+      headline={
+        connections.length > 0
+          ? `${connections.length} saved database${connections.length === 1 ? "" : "s"}`
+          : "No databases saved yet"
+      }
+      facts={connections.slice(0, 3).map((connection) => ({
+        label: connection.name,
+        value: `${connection.host}:${connection.port}/${connection.database}`,
+      }))}
+      action={
+        <Link to="/postgres/databases" className={textActionClass}>
+          {connections.length > 0 ? "manage databases" : "add a database"}
         </Link>
       }
     />

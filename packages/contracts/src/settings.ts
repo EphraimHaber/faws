@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { recordOfEach } from "./persisted.ts";
 import { manifestFor, type ProviderId } from "./providers.ts";
+import { postgresConnectionListSchema } from "./postgres-connections.ts";
 import { recentsSettingsSchema } from "./recents.ts";
 import { s3ConnectionSchema } from "./s3-connections.ts";
 import { sshMachineListSchema } from "./ssh-machines.ts";
@@ -256,6 +257,13 @@ const providerSections = {
       connections: s3ConnectionListSchema,
     }),
   ),
+  postgres: section(
+    z.object({
+      enabled: enabledFor("postgres"),
+      /** records only; passwords live in the credential store. */
+      connections: postgresConnectionListSchema,
+    }),
+  ),
 } satisfies Record<ProviderId, z.ZodType>;
 
 export const providersSettingsSchema = z.object(providerSections);
@@ -372,6 +380,7 @@ const providersPatchSchema = z
       .object({ enabled: z.boolean(), scope: kubeScopeSettingsSchema.partial() })
       .partial(),
     s3: z.object({ enabled: z.boolean() }).partial(),
+    postgres: z.object({ enabled: z.boolean() }).partial(),
   } satisfies Record<ProviderId, z.ZodType>)
   .partial()
   .strict();
@@ -473,6 +482,10 @@ function mergeProviders(
     // Saved endpoints are the s3 provider's connections, chosen per page
     // rather than held as a scope, so only the switch is patched here.
     s3: { ...current.s3, enabled: patch.s3?.enabled ?? current.s3.enabled },
+    postgres: {
+      ...current.postgres,
+      enabled: patch.postgres?.enabled ?? current.postgres.enabled,
+    },
   };
 }
 

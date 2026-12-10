@@ -22,6 +22,7 @@ export const CAPABILITIES = [
   "terminal",
   "vms",
   "identity",
+  "sqlDatabase",
 ] as const;
 export type CapabilityId = (typeof CAPABILITIES)[number];
 

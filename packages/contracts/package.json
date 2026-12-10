@@ -17,6 +17,7 @@
     "@faws/kit": "workspace:*",
     "@faws/provider-aws-manifest": "workspace:*",
     "@faws/provider-kubernetes-manifest": "workspace:*",
+    "@faws/provider-postgres-manifest": "workspace:*",
     "@faws/provider-s3compat-manifest": "workspace:*",
     "zod": "catalog:"
   },

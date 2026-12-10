@@ -65,3 +65,8 @@ export function credentialsDir(): string {
 export function s3CredentialsFile(): string {
   return path.join(credentialsDir(), "s3.json");
 }
+
+/** passwords for saved postgres connections, keyed by connection id. */
+export function postgresCredentialsFile(): string {
+  return path.join(credentialsDir(), "postgres.json");
+}

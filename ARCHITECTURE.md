@@ -61,6 +61,14 @@ A capability is an interface in `@faws/kit/server` that providers implement and 
 - The renderer's bucket browser is `apps/web/src/capabilities/object-storage/`, written once against the port's view models and keyed by the `ConnectionRef` its page provides with `StorageConnectionProvider`. The `/s3/...` pages render it for AWS; the Storage provider's `/storage/...` pages render it for the saved endpoint a `connection` search param names (the first saved one without it), so self-hosted buckets need no AWS. An old `/s3/...?connection=` link redirects to `/storage/...`.
 - `describeObjectStoragePort` in `@faws/kit/testing` is the behaviour every port owes the browser. `packages/lib-s3/src/port.test.ts` runs it against an AWS-style and an endpoint-style resolver over an in-memory S3 built with `aws-sdk-client-mock`.
 
+**SQL databases** is the second.
+
+- `SqlDatabasePort` (`@faws/kit/server`) covers the database browser: ping, the server's databases and roles, schemas, relations (of one schema, or of every schema that is not the engine's own), describe, the schema graph, a page of rows from a structured filter and sort, counts, one full cell, a batch of row edits, the SQL console, a streamed export, and an optional `backup` that streams the engine's own dump tool, served at `GET /api/sql/backup`. The renderer never sends SQL except from the console; the provider builds parameterised SQL from the request and checks every identifier against the introspected columns.
+- Providers register with `registerSqlDatabase(provider, port)`; the host reaches it with `sqlDatabaseFor(ref)`, served as the `sql` tRPC router (`apps/server/src/api/sql/`) and `GET /api/sql/export`.
+- Edits commit in one transaction keyed by primary key, and each must touch exactly one row. Deletes need the destructive switch. The console runs every statement of one run in a single transaction: `READ ONLY` while write mode is off, so the database itself refuses writes; with write mode on, a statement the keyword check calls destructive needs the second switch.
+- The renderer's browser is `apps/web/src/capabilities/sql-database/`, keyed by the `ConnectionRef` from `SqlDatabaseProvider`: table grid with filters, sort and paging in the URL, inline edits with a review of the SQL, a row panel that follows foreign keys both ways, a Monaco console, and a layered schema diagram.
+- `describeSqlDatabasePort` in `@faws/kit/testing` seeds `SQL_DATABASE_FIXTURE`; `packages/providers/postgres/src/server/port.integration.test.ts` runs it against a real server when `FAWS_TEST_PG_URL` is set.
+
 A new capability follows the same shape: view models in kit's root, the port and its registry in `kit/server`, a contract suite in `kit/testing`, host routes that dispatch on `ref.provider`, and a renderer component under `apps/web/src/capabilities/`.
 
 ## Providers
@@ -71,6 +79,7 @@ A new capability follows the same shape: view models in kit's root, the port and
 - The host registers every terminal and SSH route under the provider that contributed it (`apps/server/src/api/exec/index.ts`), and refuses a handshake with `ProviderDisabled` while that provider is switched off.
 - SSH machines are the host's, not a provider's: saved in `settings.ssh.machines` (no secrets; keys stay with ssh-agent and `~/.ssh`), edited through `exec.machines`, and listed with the `~/.ssh/config` hosts at `/ssh/machines`. A driver may offer `files()` (`RemoteFiles` in `@faws/kit/server`); the SSH driver opens SFTP on the session's own connection, and `POST /api/exec/upload` streams one dropped file per request into it, behind the write-mode guard (overwrite needs the second switch).
 - `packages/providers/s3compat` has `./server`: the router that saves, tests and removes endpoints (`s3Connections`), its object storage port, and the store contract the host fills with the settings file and the credentials file.
+- `packages/providers/postgres` has `./server`: the router that saves, tests and removes connections (`postgres`), its SQL database port on `pg`, a pool per saved connection rebuilt when the record changes, and the store contract the host fills with the settings file and `credentials/postgres.json`. Reads use pg_catalog only, and every value comes back as text so int8, numeric and timestamps keep their precision. Another database on the same server rides in the ref's id as `<connection>/<database>`, with a pool of its own; the renderer carries it as `?db=`. Backups run the user's `pg_dump` (`FAWS_PG_DUMP`, the PATH, then the usual install places) with the app's trusted CAs written out for `verify-full`.
 - Every provider has a `./manifest` subpath (its own package, see below): plain data built with `defineProvider`. `apps/web/src/services/registry.ts` derives the nav from them.
 - `packages/lib-s3` is an engine with no UI, shared by providers; `packages/lib-aws` is planned.
 
@@ -93,11 +102,20 @@ What the current shape does not do yet, or has not been checked against the real
 - OpenShift sign-in against a real cluster: whether `openshift-cli-client` accepts any loopback port for browser sign-in, token revoke under real RBAC (`oauthaccesstokens` vs `useroauthaccesstokens`), expiry reporting, and an OAuth host with a different CA from the API host. All are covered only by the fake in `packages/providers/kubernetes/src/server/testing`.
 - KubeVirt reads through `@kubernetes/client-node`, and contexts that use exec plugins (they stay on the CLI path by design).
 - The desktop `openExternal` bridge, and the desktop trust store against a real re-signing proxy (only the decision function is tested).
+- Deleting rows from the PostgreSQL grid was not clicked in the app (selecting a row needs cmd click); the destructive switch on deletes is covered by the contract tests.
+- The PostgreSQL Back up button's save dialog was not clicked in the app; the backup route and pg_dump streaming are covered by the integration test and were fetched from the page.
+- PostgreSQL over TLS: `verify-full` and certificate review were not exercised against a real server; the review probe speaks plain TLS, which Postgres only accepts after its SSLRequest handshake.
 - Object storage against a live S3-compatible server (MinIO, Ceph); uploads, including folder uploads, were not exercised in the app.
 - Copying files dropped onto an SSH terminal against a real sshd: the SFTP writes are covered only by the fake in `apps/server/src/api/exec/ssh/remoteFiles.test.ts`.
 - The release pipeline: `version.yml` and `release.yml` have never run on GitHub, so tagging, the per-platform builds and the update check between two published versions are untested. Builds are unsigned: macOS needs right-click > Open on first launch and never installs updates in place; Windows SmartScreen warns.
 
 **Known rough edges**
+- PostgreSQL is reachable only by host and port: no SSH tunnel, Kubernetes port forward or RDS discovery yet.
+- The console's destructive check is a keyword heuristic over each statement; a function that deletes, called from `SELECT`, passes it. Read only mode is the hard guarantee.
+- The console runs inside a transaction, so `VACUUM`, `CREATE INDEX CONCURRENTLY` and other statements that refuse one cannot run there.
+- The table grid's column widths and order are not saved.
+- Roles and databases are read only in the app: no creating, altering or granting outside the SQL console. The sidebar search covers the user's own schemas; a system schema's tables are listed only once it is opened.
+- A backup needs a `pg_dump` at least as new as the server; faws ships none. Where the browser has no save file picker the dump is collected in memory before it is saved.
 - A Kubernetes username containing spaces (some LDAP setups) produces a context name the context schema refuses.
 - When faws creates a kubeconfig from nothing, its one-time backup is taken on the second write rather than the first.
 - Which saved endpoint a `/storage` page reads is set by its URL (`?connection=`); the sidebar's Storage > Buckets link opens the first one saved.
