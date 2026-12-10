@@ -1,0 +1,37 @@
+{
+  "name": "@faws/provider-postgres",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": {
+      "types": "./src/manifest.ts",
+      "default": "./src/manifest.ts"
+    },
+    "./server": {
+      "types": "./src/server/index.ts",
+      "default": "./src/server/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@faws/contracts": "workspace:*",
+    "@faws/kit": "workspace:*",
+    "@faws/provider-postgres-manifest": "workspace:*",
+    "@faws/shared": "workspace:*",
+    "@trpc/server": "catalog:trpc",
+    "pg": "catalog:",
+    "pg-cursor": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:build",
+    "@types/pg": "catalog:",
+    "@types/pg-cursor": "catalog:",
+    "typescript": "catalog:build",
+    "vitest": "catalog:build"
+  }
+}

@@ -45,3 +45,6 @@ export function storageProviderOf(input: unknown): string | null {
   const provider = (ref as { provider?: unknown }).provider;
   return typeof provider === "string" && provider.length > 0 ? provider : null;
 }
+
+/** sql calls are gated like storage ones: by the provider their connection names. */
+export const sqlProcedure = storageProcedure;

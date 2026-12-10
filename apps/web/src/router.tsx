@@ -142,6 +142,26 @@ const SshConnectionsPage = lazyRouteComponent(
   () => import("~/features/ssh/pages/SshConnectionsPage"),
   "SshConnectionsPage",
 );
+const PostgresDatabasesPage = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabasesPage"),
+  "DatabasesPage",
+);
+const PostgresOverviewRoute = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabaseRoutes"),
+  "PostgresOverviewRoute",
+);
+const PostgresTableRoute = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabaseRoutes"),
+  "PostgresTableRoute",
+);
+const PostgresSqlRoute = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabaseRoutes"),
+  "PostgresSqlRoute",
+);
+const PostgresDiagramRoute = lazyRouteComponent(
+  () => import("~/features/postgres/pages/DatabaseRoutes"),
+  "PostgresDiagramRoute",
+);
 const LogsPage = lazyRouteComponent(() => import("~/pages/LogsPage"), "LogsPage");
 const AwsBucketsPage = lazyRouteComponent(
   () => import("~/features/s3/pages/BucketsPage"),
@@ -597,6 +617,63 @@ const sshConnectionsRoute = createRoute({
   component: SshConnectionsPage,
 });
 
+/** PostgreSQL opens on its saved databases. */
+const postgresIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres",
+  beforeLoad: () => {
+    throw redirect({ to: "/postgres/databases" });
+  },
+});
+
+const postgresDatabasesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases",
+  component: PostgresDatabasesPage,
+});
+
+const postgresSchemaSearch = z.object({
+  schema: z.string().max(256).optional().catch(undefined),
+});
+
+const postgresDatabaseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases/$connection",
+  validateSearch: postgresSchemaSearch,
+  component: PostgresOverviewRoute,
+});
+
+/** a table's filter and sort are json, so a link opens exactly the rows it was made from. */
+const postgresTableSearch = z.object({
+  filter: z.string().max(100_000).optional().catch(undefined),
+  sort: z.string().max(4000).optional().catch(undefined),
+  page: z.number().int().min(0).optional().catch(undefined),
+  size: z.number().int().optional().catch(undefined),
+  tab: z.enum(["data", "structure"]).optional().catch(undefined),
+});
+
+const postgresTableRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases/$connection/tables/$schema/$table",
+  validateSearch: postgresTableSearch,
+  component: PostgresTableRoute,
+});
+
+const postgresSqlRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases/$connection/sql",
+  validateSearch: postgresSchemaSearch.extend({
+    sql: z.string().max(100_000).optional().catch(undefined),
+  }),
+  component: PostgresSqlRoute,
+});
+
+const postgresDiagramRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/postgres/databases/$connection/diagram/$schema",
+  component: PostgresDiagramRoute,
+});
+
 const toolsIndexRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tools",
@@ -645,6 +722,12 @@ const routeTree = rootRoute.addChildren([
   storageBucketsRoute,
   storageBucketRoute,
   storageEndpointsRoute,
+  postgresIndexRoute,
+  postgresDatabasesRoute,
+  postgresDatabaseRoute,
+  postgresTableRoute,
+  postgresSqlRoute,
+  postgresDiagramRoute,
   cloudwatchIndexRoute,
   logGroupsRoute,
   logGroupRoute,

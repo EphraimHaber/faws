@@ -25,6 +25,8 @@ import { registerExecDrivers } from "./api/exec/index.ts";
 import { closeAllSessions } from "./api/exec/session.registry.ts";
 import { storageBytesRoutes } from "./api/storage/bytes.routes.ts";
 import { execFilesRoutes } from "./api/exec/files.routes.ts";
+import { sqlExportRoutes } from "./api/sql/export.routes.ts";
+import { registerServerPostgresStores } from "./api/sql/postgresStore.ts";
 import { registerServerConnectionStores } from "./api/storage/connectionStore.ts";
 import { attachStorageScanNamespace } from "./api/storage/scan.service.ts";
 import { attachSettingsBroadcast } from "./api/settings/settings.events.ts";
@@ -35,6 +37,7 @@ import { createIndexHtmlRenderer } from "./shared/indexHtml.ts";
 import { createLogger, getRootLogger } from "./shared/logger.ts";
 import { setLoggerFactory } from "@faws/kit/server";
 import { registerAwsObjectStorage } from "@faws/provider-aws/server";
+import { closePostgresPools, registerPostgresSqlDatabase } from "@faws/provider-postgres/server";
 import { registerS3compatObjectStorage } from "@faws/provider-s3compat/server";
 import {
   closeSocketIO,
@@ -131,6 +134,8 @@ registerServerConnectionStores();
 // connections.
 registerAwsObjectStorage();
 registerS3compatObjectStorage();
+registerServerPostgresStores();
+registerPostgresSqlDatabase();
 
 await server.register(fastifyTRPCPlugin, {
   prefix: "/trpc",
@@ -145,6 +150,7 @@ await server.register(fastifyTRPCPlugin, {
 
 await server.register(storageBytesRoutes);
 await server.register(execFilesRoutes);
+await server.register(sqlExportRoutes);
 
 server.get("/healthz", () => ({ ok: true }));
 
@@ -197,6 +203,7 @@ const shutdown = async () => {
   // in memory, and losing it is silent in a way a dropped session is not.
   await flushSettings();
   await closeAllSessions("the server is shutting down");
+  await closePostgresPools();
   await closeSocketIO();
   await server.close();
   process.exit(0);

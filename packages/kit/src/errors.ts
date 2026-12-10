@@ -115,3 +115,20 @@ export class ObjectStorageUnavailableError extends DomainError {
     return { provider: this.provider };
   }
 }
+
+/** Raised when a connection names a provider that serves no SQL database. */
+export class SqlDatabaseUnavailableError extends DomainError {
+  readonly kind = "SqlDatabaseUnavailableError";
+  readonly status = "NOT_FOUND";
+  readonly provider: string;
+
+  constructor(provider: string) {
+    super(`"${provider}" does not offer SQL databases.`);
+    this.name = "SqlDatabaseUnavailableError";
+    this.provider = provider;
+  }
+
+  protected override details() {
+    return { provider: this.provider };
+  }
+}
