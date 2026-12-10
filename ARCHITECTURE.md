@@ -102,6 +102,8 @@ What the current shape does not do yet, or has not been checked against the real
 - OpenShift sign-in against a real cluster: whether `openshift-cli-client` accepts any loopback port for browser sign-in, token revoke under real RBAC (`oauthaccesstokens` vs `useroauthaccesstokens`), expiry reporting, and an OAuth host with a different CA from the API host. All are covered only by the fake in `packages/providers/kubernetes/src/server/testing`.
 - KubeVirt reads through `@kubernetes/client-node`, and contexts that use exec plugins (they stay on the CLI path by design).
 - The desktop `openExternal` bridge, and the desktop trust store against a real re-signing proxy (only the decision function is tested).
+- Deleting rows from the PostgreSQL grid was not clicked in the app (selecting a row needs cmd click); the destructive switch on deletes is covered by the contract tests.
+- The PostgreSQL Back up button's save dialog was not clicked in the app; the backup route and pg_dump streaming are covered by the integration test and were fetched from the page.
 - PostgreSQL over TLS: `verify-full` and certificate review were not exercised against a real server; the review probe speaks plain TLS, which Postgres only accepts after its SSLRequest handshake.
 - Object storage against a live S3-compatible server (MinIO, Ceph); uploads, including folder uploads, were not exercised in the app.
 - Copying files dropped onto an SSH terminal against a real sshd: the SFTP writes are covered only by the fake in `apps/server/src/api/exec/ssh/remoteFiles.test.ts`.
@@ -112,6 +114,7 @@ What the current shape does not do yet, or has not been checked against the real
 - The console's destructive check is a keyword heuristic over each statement; a function that deletes, called from `SELECT`, passes it. Read only mode is the hard guarantee.
 - The console runs inside a transaction, so `VACUUM`, `CREATE INDEX CONCURRENTLY` and other statements that refuse one cannot run there.
 - The table grid's column widths and order are not saved.
+- Roles and databases are read only in the app: no creating, altering or granting outside the SQL console. The sidebar search covers the user's own schemas; a system schema's tables are listed only once it is opened.
 - A backup needs a `pg_dump` at least as new as the server; faws ships none. Where the browser has no save file picker the dump is collected in memory before it is saved.
 - A Kubernetes username containing spaces (some LDAP setups) produces a context name the context schema refuses.
 - When faws creates a kubeconfig from nothing, its one-time backup is taken on the second write rather than the first.

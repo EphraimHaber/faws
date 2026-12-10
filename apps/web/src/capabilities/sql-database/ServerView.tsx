@@ -112,6 +112,15 @@ function DatabaseList({ query }: { query: string }) {
           </label>
         ) : null}
       </div>
+      {canBackUp ? (
+        <p className="border-b border-border px-3.5 py-1.5 text-[11.5px] text-muted-foreground">
+          Backups run pg_dump from this machine, which must be at least as new as the server; faws
+          does not include it.
+          {"showSaveFilePicker" in window
+            ? " The dump is written straight to the file you pick."
+            : " This window cannot write to a file as it goes, so the whole dump is held in memory first."}
+        </p>
+      ) : null}
       {failed ? (
         <p className="border-b border-border bg-danger/8 px-3.5 py-2 text-[12px] text-danger">
           Backing up {failed.database} failed: {failed.error.message}
