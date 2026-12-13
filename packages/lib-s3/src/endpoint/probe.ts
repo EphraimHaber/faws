@@ -8,6 +8,7 @@
  * before that point shows them nothing to decide with. Nothing here writes a
  * trust decision anywhere; it reports, and the decision is saved separately.
  */
+import { isIP } from "node:net";
 import * as tls from "node:tls";
 
 import { ListBucketsCommand } from "@aws-sdk/client-s3";
@@ -31,12 +32,15 @@ async function probeTls(
   options: tls.ConnectionOptions,
   pinnedSha256: string | null,
 ): Promise<S3ProbeTls> {
+  // A URL keeps an IPv6 host in brackets, which neither connect nor isIP take.
+  const host = endpoint.hostname.replace(/^\[(.*)\]$/, "$1");
   return new Promise((resolve, reject) => {
     const socket = tls.connect(
       {
-        host: endpoint.hostname,
+        host,
         port: Number(endpoint.port || 443),
-        servername: endpoint.hostname,
+        // SNI carries names only; Node refuses an IP address as the servername.
+        ...(isIP(host) ? {} : { servername: host }),
         ...options,
         rejectUnauthorized: false,
       },
