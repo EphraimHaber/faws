@@ -82,7 +82,11 @@ export type SshTransport = z.infer<typeof sshTransportSchema>;
 const dnsLabel = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const dnsSubdomain = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
 
-const kubeNameSchema = z.string().min(1).max(253).regex(dnsSubdomain, "Not a Kubernetes name.");
+export const kubeNameSchema = z
+  .string()
+  .min(1)
+  .max(253)
+  .regex(dnsSubdomain, "Not a Kubernetes name.");
 export const kubeLabelSchema = z.string().min(1).max(63).regex(dnsLabel, "Not a Kubernetes name.");
 
 /**

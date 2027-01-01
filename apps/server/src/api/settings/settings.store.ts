@@ -21,7 +21,9 @@
  */
 import {
   applyPatch,
+  applyPackageRegistryOp,
   applyRecentOp,
+  applyRegistryConnectionOp,
   applyPostgresConnectionOp,
   applyS3ConnectionOp,
   applySshMachineOp,
@@ -34,6 +36,8 @@ import {
   type SettingsPatch,
   type Settings,
   type PostgresConnectionOp,
+  type PackageRegistryOp,
+  type RegistryConnectionOp,
   type S3ConnectionOp,
   type SshMachineOp,
   type SettingsSnapshot,
@@ -84,6 +88,9 @@ export interface SettingsStore {
   applySshMachine(op: SshMachineOp, originId?: string | null): SettingsSnapshot;
   /** adds, replaces or removes one saved postgres connection. */
   applyPostgresConnection(op: PostgresConnectionOp, originId?: string | null): SettingsSnapshot;
+  /** Adds, replaces or removes one saved package or container registry. */
+  applyPackageRegistry(op: PackageRegistryOp, originId?: string | null): SettingsSnapshot;
+  applyRegistryConnection(op: RegistryConnectionOp, originId?: string | null): SettingsSnapshot;
   /**
    * Records a visit, pins, unpins or forgets a resource.
    *
@@ -322,6 +329,27 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
         {
           ...settings,
           providers: { ...settings.providers, postgres: { ...postgres, connections } },
+        },
+        originId,
+      );
+    },
+
+    applyPackageRegistry(op, originId = null) {
+      const registry = settings.providers.registry;
+      const packages = applyPackageRegistryOp(registry.packages, op);
+      return commit(
+        { ...settings, providers: { ...settings.providers, registry: { ...registry, packages } } },
+        originId,
+      );
+    },
+
+    applyRegistryConnection(op, originId = null) {
+      const registry = settings.providers.registry;
+      const connections = applyRegistryConnectionOp(registry.connections, op);
+      return commit(
+        {
+          ...settings,
+          providers: { ...settings.providers, registry: { ...registry, connections } },
         },
         originId,
       );

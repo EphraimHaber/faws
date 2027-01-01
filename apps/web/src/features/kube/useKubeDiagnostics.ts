@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
+import * as React from "react";
 
 import { useKubeScope, useProviderEnabled } from "~/stores/scope";
 import { trpc } from "~/lib/trpc";
+import type { NavRuntime } from "~/services/registry";
 
 /**
  * Why a Kubernetes page might be empty, asked once per context.
@@ -26,4 +28,16 @@ export function useKubeDiagnostics() {
     staleTime: 30_000,
     retry: false,
   });
+}
+
+/** What the context in view has, for the navigation to leave out what it does not. */
+export function useNavRuntime(): NavRuntime {
+  const data = useKubeDiagnostics().data;
+  const kubevirt = data?.kubeVirt ?? false;
+  const builds = data?.builds ?? false;
+  const imageStreams = data?.imageStreams ?? false;
+  return React.useMemo(
+    () => ({ kubernetes: { kubevirt, builds, imageStreams } }),
+    [kubevirt, builds, imageStreams],
+  );
 }

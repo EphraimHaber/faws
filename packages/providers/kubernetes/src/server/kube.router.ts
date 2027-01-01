@@ -19,8 +19,10 @@ import {
   kubeContextSchema,
   kubeLabelSchema,
   kubeLoginInputSchema,
+  kubeNameSchema,
   kubeReloginInputSchema,
   kubeServerSchema,
+  KUBE_VM_ACTIONS,
 } from "@faws/contracts";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -40,13 +42,25 @@ import {
   relogin,
   startBrowserLogin,
 } from "./login.ts";
-import { listNamespaces, listPods, listVirtualMachines, probeCapabilities } from "./resources.ts";
+import {
+  buildLog,
+  cancelBuild,
+  listBuildConfigs,
+  listBuilds,
+  listImageStreams,
+  startBuild,
+} from "./openshift.ts";
+import { listNamespaces, listPods, probeCapabilities } from "./resources.ts";
+import { actOnVirtualMachine, listVirtualMachines } from "./virtualMachines.ts";
 
 /** A context alone: namespaces and capabilities are not namespaced. */
 const contextInput = z.object({ context: kubeContextSchema });
 
 /** The pair every list of workloads is scoped by. */
 const scopeInput = contextInput.extend({ namespace: kubeLabelSchema });
+
+/** One named object in a namespace. */
+const objectInput = scopeInput.extend({ name: kubeNameSchema });
 
 /** Every procedure here answers only while Kubernetes is switched on. */
 const kubernetesProcedure = providerProcedure("kubernetes");
@@ -82,6 +96,40 @@ export const kubeRouter = router({
   virtualMachines: kubernetesProcedure
     .input(scopeInput)
     .query(({ input, signal }) => kube(() => listVirtualMachines(input, signal ? { signal } : {}))),
+
+  /** Starts, stops or moves a machine, through KubeVirt's own subresources. */
+  virtualMachineAction: kubernetesProcedure
+    .meta({ effect: "write" })
+    .input(objectInput.extend({ action: z.enum(KUBE_VM_ACTIONS) }))
+    .mutation(({ input }) => kube(() => actOnVirtualMachine(input, input.name, input.action))),
+
+  buildConfigs: kubernetesProcedure
+    .input(scopeInput)
+    .query(({ input, signal }) => kube(() => listBuildConfigs(input, signal ? { signal } : {}))),
+
+  builds: kubernetesProcedure
+    .input(scopeInput)
+    .query(({ input, signal }) => kube(() => listBuilds(input, signal ? { signal } : {}))),
+
+  buildLog: kubernetesProcedure
+    .input(objectInput)
+    .query(({ input, signal }) =>
+      kube(() => buildLog(input, input.name, signal ? { signal } : {})),
+    ),
+
+  startBuild: kubernetesProcedure
+    .meta({ effect: "write" })
+    .input(objectInput)
+    .mutation(({ input }) => kube(() => startBuild(input, input.name))),
+
+  cancelBuild: kubernetesProcedure
+    .meta({ effect: "write" })
+    .input(objectInput)
+    .mutation(({ input }) => kube(() => cancelBuild(input, input.name))),
+
+  imageStreams: kubernetesProcedure
+    .input(scopeInput)
+    .query(({ input, signal }) => kube(() => listImageStreams(input, signal ? { signal } : {}))),
 
   // Logging in changes only this machine's kubeconfig (and, for a logout, the
   // token's record on the cluster), so these mutations are `local`.

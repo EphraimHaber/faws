@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Monitor, Ship } from "lucide-react";
+import { Boxes, Layers, Monitor, Rocket, Ship } from "lucide-react";
 
 import { SectionCard } from "~/components/section-card";
 import { Panel, PanelHeader, PanelTitle } from "~/components/ui/panel";
@@ -33,9 +33,24 @@ export function KubeIndexPage() {
     retry: false,
   });
 
-  const podCount = pods.data?.length ?? 0;
-  const vmCount = machines.data?.length ?? 0;
+  const builds = useQuery({
+    ...trpc.kubernetes.builds.queryOptions(scope),
+    enabled: ready && (diagnostics.data?.builds ?? false),
+    retry: false,
+  });
+  const imageStreams = useQuery({
+    ...trpc.kubernetes.imageStreams.queryOptions(scope),
+    enabled: ready && (diagnostics.data?.imageStreams ?? false),
+    retry: false,
+  });
+
   const contextCount = diagnostics.data?.contextNames.length ?? 0;
+  const data = diagnostics.data;
+  const version = data?.openShift
+    ? `OpenShift ${data.openShiftVersion ?? ""}`.trim()
+    : data?.kubernetesVersion
+      ? `Kubernetes ${data.kubernetesVersion}`
+      : null;
 
   return (
     <Panel className="flex-1">
@@ -43,11 +58,16 @@ export function KubeIndexPage() {
         refresh={[
           diagnostics,
           ...(ready ? [pods] : []),
-          ...(ready && (diagnostics.data?.kubeVirt ?? false) ? [machines] : []),
+          ...(ready && data?.kubeVirt ? [machines] : []),
+          ...(ready && data?.builds ? [builds] : []),
+          ...(ready && data?.imageStreams ? [imageStreams] : []),
         ]}
         refreshLabel="Refresh Kubernetes"
       >
         <PanelTitle>Kubernetes</PanelTitle>
+        {version ? (
+          <span className="font-mono text-[11px] text-muted-foreground">{version}</span>
+        ) : null}
         <div className="ml-auto">
           <KubeScopePicker />
         </div>
@@ -70,8 +90,7 @@ export function KubeIndexPage() {
             icon={Boxes}
             label="Workloads"
             description="Pods in this namespace, and whether a shell will land in one."
-            metric={pods.isPending && ready ? "…" : String(podCount)}
-            metricLabel={podCount === 1 ? "pod" : "pods"}
+            {...countOf(pods, "pod")}
           />
           {diagnostics.data?.kubeVirt ? (
             <SectionCard
@@ -79,12 +98,42 @@ export function KubeIndexPage() {
               icon={Monitor}
               label="Virtual machines"
               description="KubeVirt machines, with a console and an SSH onto the ones that are running."
-              metric={machines.isPending ? "…" : String(vmCount)}
-              metricLabel={vmCount === 1 ? "machine" : "machines"}
+              {...countOf(machines, "machine")}
+            />
+          ) : null}
+          {data?.builds ? (
+            <SectionCard
+              to="/kubernetes/builds"
+              icon={Rocket}
+              label="Builds"
+              description="OpenShift builds and their logs, and the build configs they start from."
+              {...countOf(builds, "build")}
+            />
+          ) : null}
+          {data?.imageStreams ? (
+            <SectionCard
+              to="/kubernetes/image-streams"
+              icon={Layers}
+              label="Image streams"
+              description="Every tag, what it points at now and what it pointed at before."
+              {...countOf(imageStreams, "stream")}
             />
           ) : null}
         </div>
       )}
     </Panel>
   );
+}
+
+/** A list this login may not read has no count, which is not the same as none. */
+function countOf(
+  query: { data: ReadonlyArray<unknown> | undefined; isError: boolean },
+  noun: string,
+): { metric: string; metricLabel: string } {
+  if (query.isError) return { metric: "–", metricLabel: `${noun}s, could not be read` };
+  const count = query.data?.length;
+  return {
+    metric: count === undefined ? "…" : String(count),
+    metricLabel: count === 1 ? noun : `${noun}s`,
+  };
 }

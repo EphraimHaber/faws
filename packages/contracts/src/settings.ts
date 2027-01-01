@@ -25,6 +25,8 @@ import { recordOfEach } from "./persisted.ts";
 import { manifestFor, type ProviderId } from "./providers.ts";
 import { postgresConnectionListSchema } from "./postgres-connections.ts";
 import { recentsSettingsSchema } from "./recents.ts";
+import { packageRegistryListSchema } from "./packages.ts";
+import { registryConnectionListSchema } from "./registry.ts";
 import { s3ConnectionSchema } from "./s3-connections.ts";
 import { sshMachineListSchema } from "./ssh-machines.ts";
 import { tablesSettingsSchema } from "./tables.ts";
@@ -244,6 +246,11 @@ const providerSections = {
     z.object({
       enabled: enabledFor("kubernetes"),
       scope: section(kubeScopeSettingsSchema),
+      /**
+       * Namespaces typed by hand, by context: a login that may not list them
+       * has no other way to be offered one twice.
+       */
+      namespaces: z.record(z.string(), z.array(z.string())).catch({}),
     }),
   ),
   s3: section(
@@ -262,6 +269,14 @@ const providerSections = {
       enabled: enabledFor("postgres"),
       /** records only; passwords live in the credential store. */
       connections: postgresConnectionListSchema,
+    }),
+  ),
+  registry: section(
+    z.object({
+      enabled: enabledFor("registry"),
+      /** Records only; passwords live in the credential store. */
+      connections: registryConnectionListSchema,
+      packages: packageRegistryListSchema,
     }),
   ),
 } satisfies Record<ProviderId, z.ZodType>;
@@ -377,10 +392,15 @@ const providersPatchSchema = z
   .object({
     aws: z.object({ enabled: z.boolean(), scope: awsScopeSettingsSchema.partial() }).partial(),
     kubernetes: z
-      .object({ enabled: z.boolean(), scope: kubeScopeSettingsSchema.partial() })
+      .object({
+        enabled: z.boolean(),
+        scope: kubeScopeSettingsSchema.partial(),
+        namespaces: z.record(z.string(), z.array(z.string())),
+      })
       .partial(),
     s3: z.object({ enabled: z.boolean() }).partial(),
     postgres: z.object({ enabled: z.boolean() }).partial(),
+    registry: z.object({ enabled: z.boolean() }).partial(),
   } satisfies Record<ProviderId, z.ZodType>)
   .partial()
   .strict();
@@ -478,13 +498,20 @@ function mergeProviders(
   if (!patch) return current;
   return {
     aws: mergeProvider(current.aws, patch.aws),
-    kubernetes: mergeProvider(current.kubernetes, patch.kubernetes),
+    kubernetes: {
+      ...mergeProvider(current.kubernetes, patch.kubernetes),
+      namespaces: { ...current.kubernetes.namespaces, ...patch.kubernetes?.namespaces },
+    },
     // Saved endpoints are the s3 provider's connections, chosen per page
     // rather than held as a scope, so only the switch is patched here.
     s3: { ...current.s3, enabled: patch.s3?.enabled ?? current.s3.enabled },
     postgres: {
       ...current.postgres,
       enabled: patch.postgres?.enabled ?? current.postgres.enabled,
+    },
+    registry: {
+      ...current.registry,
+      enabled: patch.registry?.enabled ?? current.registry.enabled,
     },
   };
 }

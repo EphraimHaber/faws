@@ -27,6 +27,8 @@ import { storageBytesRoutes } from "./api/storage/bytes.routes.ts";
 import { execFilesRoutes } from "./api/exec/files.routes.ts";
 import { sqlExportRoutes } from "./api/sql/export.routes.ts";
 import { registerServerPostgresStores } from "./api/sql/postgresStore.ts";
+import { registryArchiveRoutes } from "./api/registry/archive.routes.ts";
+import { registerServerRegistryStores } from "./api/registry/registryStore.ts";
 import { registerServerConnectionStores } from "./api/storage/connectionStore.ts";
 import { attachStorageScanNamespace } from "./api/storage/scan.service.ts";
 import { attachSettingsBroadcast } from "./api/settings/settings.events.ts";
@@ -38,6 +40,7 @@ import { createLogger, getRootLogger } from "./shared/logger.ts";
 import { setLoggerFactory } from "@faws/kit/server";
 import { registerAwsObjectStorage } from "@faws/provider-aws/server";
 import { closePostgresPools, registerPostgresSqlDatabase } from "@faws/provider-postgres/server";
+import { closePackagePublishes, closeRegistryPushes } from "@faws/provider-registry/server";
 import { registerS3compatObjectStorage } from "@faws/provider-s3compat/server";
 import {
   closeSocketIO,
@@ -136,6 +139,7 @@ registerAwsObjectStorage();
 registerS3compatObjectStorage();
 registerServerPostgresStores();
 registerPostgresSqlDatabase();
+registerServerRegistryStores();
 
 await server.register(fastifyTRPCPlugin, {
   prefix: "/trpc",
@@ -151,6 +155,7 @@ await server.register(fastifyTRPCPlugin, {
 await server.register(storageBytesRoutes);
 await server.register(execFilesRoutes);
 await server.register(sqlExportRoutes);
+await server.register(registryArchiveRoutes);
 
 server.get("/healthz", () => ({ ok: true }));
 
@@ -204,6 +209,8 @@ const shutdown = async () => {
   await flushSettings();
   await closeAllSessions("the server is shutting down");
   await closePostgresPools();
+  await closeRegistryPushes();
+  await closePackagePublishes();
   await closeSocketIO();
   await server.close();
   process.exit(0);

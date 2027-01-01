@@ -60,10 +60,35 @@ the bucket name to be typed, and says whether the bucket keeps versions, so
 
 The ECS mutations remain stubs that return `NOT_IMPLEMENTED`.
 
+## Container images and packages
+
+Switch on **Registries** in Settings. Nothing here needs docker, podman, npm,
+cargo or twine installed.
+
+**Images.** Drop `docker save`, `podman save`, skopeo or buildx archives, or a
+whole folder of them, and push them to Quay or any other registry. Each
+registry keeps rules for where images go: with `base/*` going to
+`quayorg/base`, both the image `base/ubi9:9.4` and an unnamed one in the file
+`base/ubi9.tar` land under `quay.example.com/quayorg/base/ubi9`. Every
+destination can be changed by hand before it is pushed. Repositories, tags,
+platforms and layers can be browsed.
+
+**Packages.** Drop npm `.tgz`, Cargo `.crate`, and Python `.whl` or `.tar.gz`
+files, a folder of them, or zips full of them, in any mix. Each goes to the
+registry you pick for its kind, and crates are published after the ones they
+depend on. Packages and their versions can be searched and read.
+
+Tokens are kept in `$FAWS_DATA_DIR/credentials`, apart from the settings file.
+
 ## Kubernetes and OpenShift
 
 Contexts, workloads and KubeVirt virtual machines, with a shell in a pod and a
-console or SSH onto a machine.
+console or SSH onto a machine, and power actions on it. On OpenShift, also
+build configs, builds with their logs, and image streams. OpenShift 4.20 is the
+release this is written against; 4.12 and later share the same APIs.
+
+Rights in a single namespace are enough. When the login may not list projects
+or namespaces, type the namespace once and it is remembered for that context.
 
 **It runs your own CLI.** Every list is `kubectl get ... -o json`, and every
 shell is `kubectl exec`, `oc rsh`, `virtctl ssh` or `virtctl console` spawned as

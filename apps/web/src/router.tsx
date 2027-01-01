@@ -28,7 +28,7 @@ import { initUpdates } from "~/stores/updates";
 import { useUpdatesConfig } from "~/hooks/useUpdatesConfig";
 import { useDesktopMenu } from "~/hooks/useDesktopMenu";
 import { KubeLoginDialogs } from "~/features/kube/components/KubeLoginDialogs";
-import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
+import { useNavRuntime } from "~/features/kube/useKubeDiagnostics";
 import { useSettings } from "~/stores/settings";
 import { CommandPalette } from "~/components/CommandPalette";
 import { KeyboardHelp } from "~/components/KeyboardHelp";
@@ -142,6 +142,39 @@ const MachinesPage = lazyRouteComponent(
 const SshConnectionsPage = lazyRouteComponent(
   () => import("~/features/ssh/pages/SshConnectionsPage"),
   "SshConnectionsPage",
+);
+const PushPage = lazyRouteComponent(() => import("~/features/registry/pages/PushPage"), "PushPage");
+const RepositoriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/RepositoriesPage"),
+  "RepositoriesPage",
+);
+const RegistriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/RegistriesPage"),
+  "RegistriesPage",
+);
+const PublishPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PublishPage"),
+  "PublishPage",
+);
+const PackagesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PackagesPage"),
+  "PackagesPage",
+);
+const PackageRegistriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PackageRegistriesPage"),
+  "PackageRegistriesPage",
+);
+const BuildConfigsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/BuildConfigsPage"),
+  "BuildConfigsPage",
+);
+const BuildsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/BuildsPage"),
+  "BuildsPage",
+);
+const ImageStreamsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/ImageStreamsPage"),
+  "ImageStreamsPage",
 );
 const PostgresDatabasesPage = lazyRouteComponent(
   () => import("~/features/postgres/pages/DatabasesPage"),
@@ -588,6 +621,101 @@ const kubeVirtualMachinesRoute = createRoute({
   component: VirtualMachinesPage,
 });
 
+const kubeBuildConfigsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/build-configs",
+  validateSearch: filterSearch,
+  component: BuildConfigsPage,
+});
+
+const kubeBuildsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/builds",
+  validateSearch: filterSearch.extend({
+    /** The build whose log is open. */
+    build: z.string().max(253).optional().catch(undefined),
+  }),
+  component: BuildsPage,
+});
+
+const kubeImageStreamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/image-streams",
+  validateSearch: filterSearch.extend({
+    /** `stream:tag`, whose history is open. */
+    tag: z.string().max(400).optional().catch(undefined),
+  }),
+  component: ImageStreamsPage,
+});
+
+const registryIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry",
+  beforeLoad: () => {
+    throw redirect({ to: "/registry/push" });
+  },
+});
+
+const registryPushRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/push",
+  validateSearch: filterSearch,
+  component: PushPage,
+});
+
+/** Goes deeper as params are added: a registry, a repository, a tag. */
+const registryRepositoriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/repositories",
+  validateSearch: filterSearch.extend({
+    registry: z.string().max(64).optional().catch(undefined),
+    namespace: z.string().max(200).optional().catch(undefined),
+    repository: z.string().max(255).optional().catch(undefined),
+    tag: z.string().max(140).optional().catch(undefined),
+  }),
+  component: RepositoriesPage,
+});
+
+const registryRegistriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/registries",
+  component: RegistriesPage,
+});
+
+const packagesIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages",
+  beforeLoad: () => {
+    throw redirect({ to: "/packages/publish" });
+  },
+});
+
+const packagesPublishRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/publish",
+  validateSearch: filterSearch,
+  component: PublishPage,
+});
+
+const packagesBrowseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/browse",
+  validateSearch: filterSearch.extend({
+    registry: z.string().max(64).optional().catch(undefined),
+    /** What was searched for; `q` filters the versions of one package. */
+    find: z.string().max(214).optional().catch(undefined),
+    name: z.string().max(214).optional().catch(undefined),
+    version: z.string().max(256).optional().catch(undefined),
+  }),
+  component: PackagesPage,
+});
+
+const packagesRegistriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/registries",
+  component: PackageRegistriesPage,
+});
+
 const sessionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sessions",
@@ -766,6 +894,17 @@ const routeTree = rootRoute.addChildren([
   kubeContextsRoute,
   kubeWorkloadsRoute,
   kubeVirtualMachinesRoute,
+  kubeBuildConfigsRoute,
+  kubeBuildsRoute,
+  kubeImageStreamsRoute,
+  registryIndexRoute,
+  registryPushRoute,
+  registryRepositoriesRoute,
+  registryRegistriesRoute,
+  packagesIndexRoute,
+  packagesPublishRoute,
+  packagesBrowseRoute,
+  packagesRegistriesRoute,
   sessionsRoute,
   sessionRecordingsRoute,
   sshIndexRoute,
@@ -857,8 +996,7 @@ function AppShell() {
   React.useEffect(() => initUpdates(), []);
   useUpdatesConfig();
 
-  const kubeVirt = useKubeDiagnostics().data?.kubeVirt ?? false;
-  useDesktopMenu(React.useMemo(() => ({ kubernetes: { kubevirt: kubeVirt } }), [kubeVirt]));
+  useDesktopMenu(useNavRuntime());
 
   // The desktop menu navigates by posting to the server, which fans the
   // target out as a `nav` event. The path comes from our own menu table.

@@ -31,6 +31,7 @@
     "@faws/provider-aws": "workspace:*",
     "@faws/provider-kubernetes": "workspace:*",
     "@faws/provider-postgres": "workspace:*",
+    "@faws/provider-registry": "workspace:*",
     "@faws/provider-s3compat": "workspace:*",
     "@faws/shared": "workspace:*",
     "@faws/socket-io-events": "workspace:*",

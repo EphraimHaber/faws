@@ -18,7 +18,9 @@
     "@faws/provider-aws-manifest": "workspace:*",
     "@faws/provider-kubernetes-manifest": "workspace:*",
     "@faws/provider-postgres-manifest": "workspace:*",
+    "@faws/provider-registry-manifest": "workspace:*",
     "@faws/provider-s3compat-manifest": "workspace:*",
+    "@faws/shared": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

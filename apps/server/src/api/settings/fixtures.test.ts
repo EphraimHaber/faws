@@ -40,7 +40,11 @@ const survives: Record<number, Survival> = {
     }),
     values: {
       aws: { enabled: true, scope: { profile: "prod", region: "eu-west-1" } },
-      kubernetes: { enabled: false, scope: { context: "lab", namespace: "payments" } },
+      kubernetes: {
+        enabled: false,
+        scope: { context: "lab", namespace: "payments" },
+        namespaces: {},
+      },
       onboarding: true,
       refresh: 60,
       logs: { timestamps: "full", gutter: 90, taskGutter: 128 },

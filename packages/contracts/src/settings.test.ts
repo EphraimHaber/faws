@@ -59,6 +59,7 @@ describe("settingsSchema", () => {
     expect(next.providers.kubernetes).toEqual({
       enabled: true,
       scope: { context: "prod", namespace: "payments" },
+      namespaces: {},
     });
     expect(next.providers.aws).toBe(DEFAULT_SETTINGS.providers.aws);
   });

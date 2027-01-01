@@ -25,7 +25,7 @@ import { Kbd } from "~/components/ui/kbd";
 import { rankBy } from "~/lib/rank";
 import { useAwsScope, useEnabledProviders } from "~/stores/scope";
 import { openAddCluster } from "~/features/kube/loginDialogs";
-import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
+import { useNavRuntime } from "~/features/kube/useKubeDiagnostics";
 import { trpc } from "~/lib/trpc";
 import { useOverlay } from "~/stores/overlays";
 import { usePinnedList, useRecentList } from "~/stores/recents";
@@ -103,7 +103,7 @@ function PaletteBody({
   // have just been" stops being a short list you recognise and starts being a
   // history you have to read.
   const recent = useRecentList(12);
-  const kubeVirt = useKubeDiagnostics().data?.kubeVirt ?? false;
+  const navRuntime = useNavRuntime();
   const enabledProviders = useEnabledProviders();
 
   const clusters = useQuery({
@@ -161,7 +161,7 @@ function PaletteBody({
         : []),
       ...refEntries(pinned, "pinned", go),
       ...refEntries(recent, "recent", go),
-      ...navEntries(go, { kubernetes: { kubevirt: kubeVirt } }, enabledProviders),
+      ...navEntries(go, navRuntime, enabledProviders),
       ...shellEntries(go, { diagnostics: ScrollText, settings: Settings2, whatsNew: Sparkles }),
     ];
 
@@ -200,7 +200,7 @@ function PaletteBody({
     services.data,
     pinned,
     recent,
-    kubeVirt,
+    navRuntime,
     enabledProviders,
     navigate,
     onOpenTerminal,

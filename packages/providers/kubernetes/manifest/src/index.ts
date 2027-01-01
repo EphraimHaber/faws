@@ -18,12 +18,16 @@ export const kubernetesManifest = defineProvider({
   runtimeDefaults: {
     /** Whether the context in view has the KubeVirt add-on. */
     kubevirt: false,
+    /** Whether it serves OpenShift builds, and image streams. */
+    builds: false,
+    imageStreams: false,
   },
   services: [
     {
       id: "kubernetes",
       label: "Kubernetes",
-      description: "Contexts, workloads and virtual machines, through your own kubectl",
+      description:
+        "Contexts, workloads, virtual machines and OpenShift builds, through your own kubectl",
       icon: "ship",
       status: "available",
       basePath: "/kubernetes",
@@ -36,6 +40,27 @@ export const kubernetesManifest = defineProvider({
           icon: "monitor",
           to: "/kubernetes/virtual-machines",
           requires: (runtime) => runtime.kubevirt,
+        },
+        {
+          id: "build-configs",
+          label: "Build configs",
+          icon: "wrench",
+          to: "/kubernetes/build-configs",
+          requires: (runtime) => runtime.builds,
+        },
+        {
+          id: "builds",
+          label: "Builds",
+          icon: "rocket",
+          to: "/kubernetes/builds",
+          requires: (runtime) => runtime.builds,
+        },
+        {
+          id: "image-streams",
+          label: "Image streams",
+          icon: "layers",
+          to: "/kubernetes/image-streams",
+          requires: (runtime) => runtime.imageStreams,
         },
       ],
     },

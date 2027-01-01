@@ -15,6 +15,7 @@ import { Panel, PanelHeader, PanelTitle } from "~/components/ui/panel";
 import { LoadingRows } from "~/components/ui/spinner";
 import { useKubeScope } from "~/stores/scope";
 import { KubeScopePicker } from "~/features/kube/components/KubeScopePicker";
+import { VmPower } from "~/features/kube/components/VmPower";
 import { VmSshDialog } from "~/features/kube/components/VmSshDialog";
 import { hasNoCli, NoKubectl } from "~/features/kube/components/NoKubectl";
 import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
@@ -23,8 +24,20 @@ import type { ExecTarget } from "~/lib/terminal/handshake";
 import { trpc } from "~/lib/trpc";
 import { useSessions } from "~/stores/sessions";
 
+/** The statuses a machine passes through on its way to one it stays in. */
+const SETTLING = /^(?:Starting|Stopping|Terminating|Migrating|Provisioning|WaitingFor\w+)$/;
+
+function sizeOf(row: KubeVirtualMachineInfo): string {
+  if (row.cpus === null && row.memory === null) return row.instanceType ?? "-";
+  return [row.cpus === null ? null : `${row.cpus} CPU`, row.memory].filter(Boolean).join(" · ");
+}
+
+function diskLabel(disk: KubeVirtualMachineInfo["disks"][number]): string {
+  return [disk.source ?? disk.name, disk.size && `(${disk.size})`].filter(Boolean).join(" ");
+}
+
 /**
- * KubeVirt machines, and the two ways onto one.
+ * KubeVirt machines, their power, and the two ways onto one.
  *
  * The page redirects rather than rendering when the cluster has no KubeVirt.
  * The sidebar already hides the section there, so the only way to arrive is an
@@ -57,16 +70,33 @@ export function VirtualMachinesPage() {
     ...trpc.kubernetes.virtualMachines.queryOptions({ context, namespace }),
     enabled: ready && kubeVirt,
     retry: false,
+    // A start or a stop goes on after it was asked for.
+    refetchInterval: (query) =>
+      query.state.data?.some((row) => SETTLING.test(row.status)) ? 3000 : false,
   });
   const rows = machines.data ?? [];
 
   const columns = React.useMemo<Column<KubeVirtualMachineInfo>[]>(
     () => [
-      { id: "name", header: "Machine", value: (row) => row.name },
+      {
+        id: "name",
+        header: "Machine",
+        value: (row) => row.name,
+        cell: (row) => (
+          <span className="flex flex-col gap-0.5">
+            <span>{row.name}</span>
+            {row.problems.map((problem) => (
+              <span key={problem} className="text-[11px] text-warning">
+                {problem}
+              </span>
+            ))}
+          </span>
+        ),
+      },
       {
         id: "status",
         header: "Status",
-        width: "9rem",
+        width: "7.5rem",
         value: (row) => row.status,
         cell: (row) => (
           <Badge tone={row.status === "Running" ? "success" : "neutral"}>{row.status}</Badge>
@@ -75,7 +105,7 @@ export function VirtualMachinesPage() {
       {
         id: "agent",
         header: "Agent",
-        width: "8rem",
+        width: "5.5rem",
         // Running is not the same as reachable: `virtctl ssh` lands through the
         // guest agent, so a machine that is up without one takes a console and
         // nothing else.
@@ -88,28 +118,62 @@ export function VirtualMachinesPage() {
           ),
       },
       {
+        id: "size",
+        header: "Size",
+        width: "8rem",
+        value: (row) => sizeOf(row),
+        mono: true,
+      },
+      {
+        id: "guest",
+        header: "Guest",
+        width: "12rem",
+        value: (row) => [row.guestOs, ...row.addresses].filter(Boolean).join(" ") || "-",
+        cell: (row) => (
+          <span className="flex flex-col gap-0.5 text-[11.5px]">
+            <span>{row.guestOs ?? "-"}</span>
+            {row.addresses.map((address) => (
+              <span key={address} className="font-mono text-[10.5px] text-muted-foreground">
+                {address}
+              </span>
+            ))}
+          </span>
+        ),
+      },
+      {
+        id: "disks",
+        header: "Disks",
+        width: "14rem",
+        defaultHidden: true,
+        value: (row) => row.disks.map(diskLabel).join(", ") || "-",
+        mono: true,
+      },
+      {
         id: "node",
         header: "Node",
-        width: "14rem",
+        width: "9rem",
         value: (row) => row.nodeName ?? "-",
         mono: true,
       },
       {
         id: "connect",
         header: "Connect",
-        width: "9rem",
+        width: "14rem",
         align: "right",
         pin: "end",
         value: (row) => (row.running ? "console" : "stopped"),
         cell: (row) => (
-          <Connect
-            row={row}
-            context={context}
-            namespace={namespace}
-            noVirtctl={noVirtctl}
-            onOpen={open}
-            onSsh={() => setSshTo(row.name)}
-          />
+          <span className="flex items-center justify-end gap-1.5">
+            <Connect
+              row={row}
+              context={context}
+              namespace={namespace}
+              noVirtctl={noVirtctl}
+              onOpen={open}
+              onSsh={() => setSshTo(row.name)}
+            />
+            <VmPower row={row} context={context} />
+          </span>
         ),
       },
     ],
@@ -141,7 +205,7 @@ export function VirtualMachinesPage() {
             no virtctl
           </span>
         ) : null}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-2">
           <KubeScopePicker />
           <FilterInput
             value={filter}

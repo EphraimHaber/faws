@@ -9,6 +9,8 @@ import * as http from "node:http";
 import * as https from "node:https";
 import type { AddressInfo } from "node:net";
 
+import { FakeWorkspace, groupList, resourceList } from "./fakeWorkspace.ts";
+
 export interface FakeOpenShiftOptions {
   readonly users?: Readonly<Record<string, string>>;
   readonly pkce?: boolean;
@@ -18,6 +20,17 @@ export interface FakeOpenShiftOptions {
   /** Answer 404 at discovery, as a plain Kubernetes API server does. */
   readonly plainKubernetes?: boolean;
   readonly pods?: number;
+  /** Serve builds, image streams and virtual machines in this namespace. */
+  readonly workspace?: string;
+  /**
+   * What a login with a role in one namespace meets: listing namespaces, cluster
+   * versions and everything in another namespace is refused.
+   */
+  readonly onlyNamespace?: string;
+  /** Refuse the projects list as well, which OpenShift can be set up to do. */
+  readonly projectsForbidden?: boolean;
+  readonly kubernetesVersion?: string;
+  readonly clusterVersion?: string;
   /** A fixed port, for a server that must keep its address across restarts; any free one otherwise. */
   readonly port?: number;
   /** Serve https with this key and certificate instead of plain http. */
@@ -31,6 +44,7 @@ export interface FakeOpenShift {
   readonly revoked: string[];
   /** Every request's method and path, for asserting what was asked. */
   readonly requests: string[];
+  readonly workspace: FakeWorkspace | null;
   issueToken(user: string): string;
   close(): Promise<void>;
 }
@@ -73,6 +87,17 @@ export async function startFakeOpenShift(
   const unauthorized = (res: http.ServerResponse) =>
     json(res, 401, { kind: "Status", status: "Failure", reason: "Unauthorized", code: 401 });
 
+  const forbidden = (res: http.ServerResponse, path: string) =>
+    json(res, 403, {
+      kind: "Status",
+      apiVersion: "v1",
+      status: "Failure",
+      reason: "Forbidden",
+      message: `User cannot ask for ${path}`,
+      code: 403,
+    });
+  const workspace = options.workspace ? new FakeWorkspace(options.workspace) : null;
+
   const handle = (req: http.IncomingMessage, res: http.ServerResponse) => {
     const url = new URL(req.url ?? "/", base);
     requests.push(`${req.method} ${url.pathname}`);
@@ -88,7 +113,8 @@ export async function startFakeOpenShift(
   function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, body: string) {
     const path = url.pathname;
 
-    if (path === "/version") return json(res, 200, { gitVersion: "v1.31.4" });
+    if (path === "/version")
+      return json(res, 200, { gitVersion: `v${options.kubernetesVersion ?? "1.31.4"}` });
 
     // Everything under the API needs a live token, as on a cluster with anonymous access off.
     if (
@@ -99,7 +125,51 @@ export async function startFakeOpenShift(
     }
     if (path === "/api") return json(res, 200, { kind: "APIVersions", versions: ["v1"] });
     if (path === "/apis")
-      return json(res, 200, { kind: "APIGroupList", apiVersion: "v1", groups: [] });
+      return json(res, 200, {
+        kind: "APIGroupList",
+        apiVersion: "v1",
+        groups: workspace ? groupList() : [],
+      });
+    const discovery = workspace && /^\/apis\/([^/]+)\/v1$/.exec(path)?.[1];
+    if (discovery) return json(res, 200, resourceList(discovery));
+
+    const wanted = /\/namespaces\/([^/]+)\//.exec(path)?.[1];
+    if (
+      options.onlyNamespace &&
+      (path === "/api/v1/namespaces" ||
+        path.startsWith("/apis/config.openshift.io/") ||
+        (wanted && wanted !== options.onlyNamespace))
+    ) {
+      return forbidden(res, path);
+    }
+    const inWorkspace = /^\/apis\/([^/]+)\/v1\/namespaces\/([^/]+)\/(.+)$/.exec(path);
+    if (workspace && inWorkspace) {
+      const [, group = "", namespace, rest = ""] = inWorkspace;
+      if (namespace !== workspace.namespace) {
+        return json(res, 200, { kind: "List", apiVersion: "v1", items: [] });
+      }
+      const answer = workspace.handle(req.method ?? "GET", group, rest, body);
+      if (typeof answer === "string") {
+        res.writeHead(200, { "Content-Type": "text/plain" });
+        return res.end(answer);
+      }
+      if (answer) return json(res, answer.status, answer.body);
+    }
+    if (workspace && path === "/apis/config.openshift.io/v1/clusterversions") {
+      const version = options.clusterVersion ?? "4.20.3";
+      return json(res, 200, {
+        kind: "ClusterVersionList",
+        apiVersion: "config.openshift.io/v1",
+        items: [
+          {
+            kind: "ClusterVersion",
+            apiVersion: "config.openshift.io/v1",
+            metadata: { name: "version" },
+            status: { desired: { version }, history: [{ state: "Completed", version }] },
+          },
+        ],
+      });
+    }
     if (path === "/api/v1") {
       return json(res, 200, {
         kind: "APIResourceList",
@@ -204,9 +274,15 @@ export async function startFakeOpenShift(
 
     if (path === "/apis/project.openshift.io/v1/projects") {
       if (!bearerUser(req)) return unauthorized(res);
+      if (options.projectsForbidden) return forbidden(res, path);
       return json(res, 200, {
+        kind: "ProjectList",
+        apiVersion: "project.openshift.io/v1",
         items: (options.projects ?? ["payments", "default"]).map((name) => ({
+          kind: "Project",
+          apiVersion: "project.openshift.io/v1",
           metadata: { name },
+          status: { phase: "Active" },
         })),
       });
     }
@@ -292,6 +368,7 @@ export async function startFakeOpenShift(
     tokens,
     revoked,
     requests,
+    workspace,
     issueToken,
     close: () =>
       new Promise((resolve) => {

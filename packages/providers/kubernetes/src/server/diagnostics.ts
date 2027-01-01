@@ -11,7 +11,7 @@ import type { KubeBinaryInfo, KubeContextInfo, KubeDiagnostics } from "@faws/con
 import { type KubeToolName, resolveKubeBinary } from "./binaries.ts";
 import { runKubeText } from "./cli.ts";
 import { existingKubeconfigPaths, kubeconfigPaths, listKubeContexts } from "./kubeconfig.ts";
-import { probeCapabilities } from "./resources.ts";
+import { NO_CAPABILITIES, probeCapabilities } from "./resources.ts";
 
 /**
  * Why a Kubernetes page is empty.
@@ -50,7 +50,7 @@ export async function kubeDiagnostics(
   const probed = options.context ?? current;
   const capabilities = probed
     ? await probeCapabilities(probed, options.signal ? { signal: options.signal } : {})
-    : { openShift: false, kubeVirt: false };
+    : NO_CAPABILITIES;
 
   return {
     kubectl,
@@ -61,8 +61,7 @@ export async function kubeDiagnostics(
     kubeconfigFound,
     currentContext: current,
     contextNames: contexts.map((context) => context.name),
-    openShift: capabilities.openShift,
-    kubeVirt: capabilities.kubeVirt,
+    ...capabilities,
   };
 }
 

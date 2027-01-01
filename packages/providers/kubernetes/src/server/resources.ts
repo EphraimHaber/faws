@@ -18,18 +18,20 @@
 import type {
   KubeContainerInfo,
   KubeContextInfo,
+  KubeDiagnostics,
   KubeNamespaceInfo,
+  KubeNamespaces,
   KubePodInfo,
-  KubeVirtualMachineInfo,
 } from "@faws/contracts";
 
+import type { ClusterVersion } from "./api/openshift.gen.ts";
 import { resolveKubeBinary } from "./binaries.ts";
-import { KubeCliError, runKubeJson, runKubeText } from "./cli.ts";
-import { ExecSessionError } from "@faws/kit/server";
+import { KubeCliError, runKubeJson } from "./cli.ts";
+import { ExecSessionError, isExecSessionError } from "@faws/kit/server";
 import { KubeUnauthorizedError } from "./errors.ts";
 import { kubeScopeFlags } from "./exec/argv.ts";
 import { isUnauthorizedOutput, translateKubeError } from "./exec/translate.ts";
-import { assertKnownContext, pinnedKubeconfig } from "./kubeconfig.ts";
+import { assertKnownContext, listKubeContexts, pinnedKubeconfig } from "./kubeconfig.ts";
 import { type NativeList, type NativeReader, nativeReaderFor } from "./nativeReads.ts";
 
 export interface KubeScope {
@@ -38,10 +40,19 @@ export interface KubeScope {
 }
 
 /** What this cluster has, so the UI can hide what it does not. */
-export interface KubeCapabilities {
-  readonly openShift: boolean;
-  readonly kubeVirt: boolean;
-}
+export type KubeCapabilities = Pick<
+  KubeDiagnostics,
+  "openShift" | "kubeVirt" | "builds" | "imageStreams" | "kubernetesVersion" | "openShiftVersion"
+>;
+
+export const NO_CAPABILITIES: KubeCapabilities = {
+  openShift: false,
+  kubeVirt: false,
+  builds: false,
+  imageStreams: false,
+  kubernetesVersion: null,
+  openShiftVersion: null,
+};
 
 /**
  * The reading tool, and the flags that aim it.
@@ -68,7 +79,7 @@ function reader(): { file: string; kubeconfig: string | null } {
  * kubeconfig before it becomes a flag - the same guarantee the driver gets, for
  * the same reason.
  */
-async function args(
+export async function args(
   context: string,
   namespace: string | null,
   signal: AbortSignal | undefined,
@@ -84,7 +95,7 @@ async function args(
   };
 }
 
-interface ReadScope {
+export interface ReadScope {
   readonly file: string;
   readonly prefix: string[];
   readonly target: KubeContextInfo;
@@ -94,12 +105,16 @@ interface ReadScope {
 }
 
 /** One list, in process when the context allows it and through the CLI otherwise. */
-async function read<T>(scope: ReadScope, native: NativeList, argv: readonly string[]): Promise<T> {
+export async function read<T>(
+  scope: ReadScope,
+  native: NativeList,
+  argv: readonly string[],
+): Promise<T> {
   if (scope.native) return (await scope.native.list(native, scope.signal)) as T;
   return get<T>(scope.target, scope.file, [...scope.prefix, ...argv], scope.signal);
 }
 
-interface ListOf<T> {
+export interface ListOf<T> {
   readonly items?: ReadonlyArray<T>;
 }
 
@@ -111,13 +126,50 @@ interface RawNamespace {
 export async function listNamespaces(
   context: string,
   options: { signal?: AbortSignal } = {},
-): Promise<readonly KubeNamespaceInfo[]> {
+): Promise<KubeNamespaces> {
   const scope = await args(context, null, options.signal);
-  const list = await read<ListOf<RawNamespace>>(scope, { kind: "namespaces" }, [
-    "get",
-    "namespaces",
-    "--output=json",
-  ]);
+  try {
+    const list = await read<ListOf<RawNamespace>>(scope, { kind: "namespaces" }, [
+      "get",
+      "namespaces",
+      "--output=json",
+    ]);
+    return { namespaces: toNamespaces(list), source: "namespaces" };
+  } catch (err) {
+    if (!isExecSessionError(err) || err.code !== "KubeForbidden") throw err;
+  }
+
+  // Listing namespaces takes a grant across all of them. OpenShift answers the
+  // same question per person: its projects are the ones this login may enter.
+  try {
+    const projects = await read<ListOf<RawNamespace>>(
+      scope,
+      { kind: "customCluster", group: "project.openshift.io", version: "v1", plural: "projects" },
+      ["get", "projects.project.openshift.io", "--output=json"],
+    );
+    return { namespaces: toNamespaces(projects), source: "projects" };
+  } catch {
+    // Not OpenShift, or refused as well.
+  }
+
+  // `oc project` leaves a context behind for every project it has visited.
+  const contexts = await listKubeContexts(options.signal ? { signal: options.signal } : {});
+  const names = new Set(
+    contexts
+      .filter(
+        (entry) =>
+          entry.clusterName === scope.target.clusterName &&
+          entry.userName === scope.target.userName,
+      )
+      .flatMap((entry) => entry.namespace ?? []),
+  );
+  return {
+    namespaces: [...names].toSorted().map((name) => ({ name, phase: null, createdAt: null })),
+    source: "kubeconfig",
+  };
+}
+
+function toNamespaces(list: ListOf<RawNamespace>): KubeNamespaceInfo[] {
   return (list.items ?? [])
     .filter((item) => typeof item.metadata?.name === "string")
     .map<KubeNamespaceInfo>((item) => ({
@@ -211,78 +263,6 @@ function toContainer(raw: RawContainerStatus, init: boolean): KubeContainerInfo 
   };
 }
 
-interface RawVirtualMachine {
-  readonly metadata?: { readonly name?: string; readonly creationTimestamp?: string };
-  readonly status?: { readonly printableStatus?: string };
-}
-
-interface RawVirtualMachineInstance {
-  readonly metadata?: { readonly name?: string };
-  readonly status?: {
-    readonly phase?: string;
-    readonly nodeName?: string;
-    readonly conditions?: ReadonlyArray<{ readonly type?: string; readonly status?: string }>;
-  };
-}
-
-/**
- * The machines, joined with the instances that are actually running.
- *
- * Two objects because KubeVirt keeps them apart: a `VirtualMachine` is the
- * definition and survives being stopped, while a `VirtualMachineInstance`
- * exists only while it runs and is the one that knows which node it landed on
- * and whether its guest agent is answering. `virtctl ssh` needs the second.
- */
-export async function listVirtualMachines(
-  scope: KubeScope,
-  options: { signal?: AbortSignal } = {},
-): Promise<readonly KubeVirtualMachineInfo[]> {
-  const reading = await args(scope.context, scope.namespace, options.signal);
-  const kubevirt = {
-    kind: "custom",
-    group: "kubevirt.io",
-    version: "v1",
-    namespace: scope.namespace,
-  } as const;
-
-  const machines = await read<ListOf<RawVirtualMachine>>(
-    reading,
-    { ...kubevirt, plural: "virtualmachines" },
-    ["get", "virtualmachines.kubevirt.io", "--output=json"],
-  );
-  const instances = await read<ListOf<RawVirtualMachineInstance>>(
-    reading,
-    { ...kubevirt, plural: "virtualmachineinstances" },
-    ["get", "virtualmachineinstances.kubevirt.io", "--output=json"],
-  );
-
-  const running = new Map(
-    (instances.items ?? []).map((item) => [item.metadata?.name ?? "", item] as const),
-  );
-
-  return (machines.items ?? [])
-    .filter((item) => typeof item.metadata?.name === "string")
-    .map<KubeVirtualMachineInfo>((item) => {
-      const name = item.metadata?.name ?? "";
-      const instance = running.get(name);
-      const status = item.status?.printableStatus ?? "Unknown";
-      const ready =
-        instance?.status?.phase === "Running" &&
-        (instance.status.conditions ?? []).some(
-          (condition) => condition.type === "Ready" && condition.status === "True",
-        );
-      return {
-        name,
-        namespace: scope.namespace,
-        status,
-        running: instance !== undefined,
-        ready,
-        nodeName: instance?.status?.nodeName ?? null,
-        createdAt: item.metadata?.creationTimestamp ?? null,
-      };
-    });
-}
-
 /**
  * Whether this is OpenShift, and whether KubeVirt is installed.
  *
@@ -300,27 +280,84 @@ export async function probeCapabilities(
   options: { signal?: AbortSignal } = {},
 ): Promise<KubeCapabilities> {
   try {
-    const { file, prefix, native } = await args(context, null, options.signal);
-    if (native) {
-      const groups = await native.apiGroups(options.signal);
-      return {
-        openShift: groups.some((group) => group.endsWith(".openshift.io")),
-        kubeVirt: groups.includes("kubevirt.io"),
-      };
-    }
-    const names = await runKubeText(
-      file,
-      [...prefix, "api-resources", "--output=name"],
-      options.signal ? { signal: options.signal } : {},
-    );
-    const lines = names.split("\n").map((line) => line.trim());
+    const scope = await args(context, null, options.signal);
+    const [groups, kubernetesVersion] = await Promise.all([
+      apiGroups(scope),
+      serverVersion(scope).catch(() => null),
+    ]);
+    const openShift = [...groups].some((group) => group.endsWith(".openshift.io"));
     return {
-      openShift: lines.some((line) => line.endsWith(".openshift.io")),
-      kubeVirt: lines.some((line) => line === "virtualmachines.kubevirt.io"),
+      openShift,
+      kubeVirt: groups.has("kubevirt.io"),
+      builds: groups.has("build.openshift.io"),
+      imageStreams: groups.has("image.openshift.io"),
+      kubernetesVersion,
+      openShiftVersion: openShift ? await openShiftVersion(scope, kubernetesVersion) : null,
     };
   } catch {
-    return { openShift: false, kubeVirt: false };
+    return NO_CAPABILITIES;
   }
+}
+
+async function apiGroups(scope: ReadScope): Promise<ReadonlySet<string>> {
+  if (scope.native) return new Set(await scope.native.apiGroups(scope.signal));
+  // Every login may read the group list. `api-resources` asks each group in turn
+  // and fails outright when one of them is down.
+  const list = await runKubeJson<{ groups?: ReadonlyArray<{ name?: string }> }>(
+    scope.file,
+    [...scope.prefix, "get", "--raw", "/apis"],
+    scope.signal ? { signal: scope.signal } : {},
+  );
+  return new Set((list.groups ?? []).flatMap((group) => group.name ?? []));
+}
+
+async function serverVersion(scope: ReadScope): Promise<string | null> {
+  const raw = scope.native
+    ? await scope.native.version(scope.signal)
+    : (
+        await runKubeJson<{ gitVersion?: string }>(
+          scope.file,
+          [...scope.prefix, "get", "--raw", "/version"],
+          scope.signal ? { signal: scope.signal } : {},
+        )
+      ).gitVersion;
+  return /\d+\.\d+\.\d+/.exec(raw ?? "")?.[0] ?? null;
+}
+
+/**
+ * The OpenShift release. An ordinary login may not read `ClusterVersion`, so
+ * the Kubernetes version stands in: every 4.x release carries Kubernetes
+ * 1.(x+13).
+ */
+async function openShiftVersion(
+  scope: ReadScope,
+  kubernetesVersion: string | null,
+): Promise<string | null> {
+  try {
+    const list = await read<ListOf<ClusterVersion>>(
+      scope,
+      {
+        kind: "customCluster",
+        group: "config.openshift.io",
+        version: "v1",
+        plural: "clusterversions",
+      },
+      ["get", "clusterversions.config.openshift.io", "--output=json"],
+    );
+    const status = list.items?.[0]?.status;
+    // The last completed update is what runs; `desired` may still be on its way.
+    const completed = status?.history?.find((entry) => entry.state === "Completed")?.version;
+    const version = completed ?? status?.desired?.version;
+    if (version) return version;
+  } catch {
+    // Not allowed to read it; fall through.
+  }
+  return openShiftVersionFrom(kubernetesVersion);
+}
+
+export function openShiftVersionFrom(kubernetesVersion: string | null): string | null {
+  const minor = Number(/^1\.(\d+)\./.exec(kubernetesVersion ?? "")?.[1] ?? Number.NaN) - 13;
+  return minor >= 1 ? `4.${minor}` : null;
 }
 
 /** One read, with a Kubernetes failure turned into a coded one. */
@@ -346,5 +383,10 @@ export function readFailure(err: unknown, target: KubeContextInfo): Error {
       user: target.userName,
     });
   }
-  return translateKubeError(err);
+  const translated = translateKubeError(err);
+  // The general wording is about opening a shell; a refused list says it better itself.
+  if (translated.code === "KubeForbidden" && err instanceof KubeCliError) {
+    return new ExecSessionError("KubeForbidden", err.message);
+  }
+  return translated;
 }

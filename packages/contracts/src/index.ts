@@ -8,6 +8,8 @@ export * from "./kube.ts";
 export * from "./postgres-connections.ts";
 export * from "./providers.ts";
 export * from "./recents.ts";
+export * from "./packages.ts";
+export * from "./registry.ts";
 export * from "./s3-connections.ts";
 export * from "./ssh-machines.ts";
 export * from "./schemas.ts";

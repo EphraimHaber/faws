@@ -20,7 +20,7 @@ import {
 } from "~/services/registry";
 import { useAwsScope, useEnabledProviders } from "~/stores/scope";
 import { clusterRef } from "~/features/ecs/refs";
-import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
+import { useNavRuntime } from "~/features/kube/useKubeDiagnostics";
 import { trpc } from "~/lib/trpc";
 import {
   PIN_DROP_CLASS,
@@ -50,11 +50,7 @@ export function AppSidebar() {
   const enabledProviders = useEnabledProviders();
   const awsEnabled = enabledProviders.includes("aws");
   const clusters = useQuery({ ...trpc.ecs.clusters.queryOptions(scope), enabled: awsEnabled });
-  const kubeVirt = useKubeDiagnostics().data?.kubeVirt ?? false;
-  const runtime = React.useMemo<NavRuntime>(
-    () => ({ kubernetes: { kubevirt: kubeVirt } }),
-    [kubeVirt],
-  );
+  const runtime = useNavRuntime();
   // Both lists are scoped to the profile and region in view, so switching
   // account empties them rather than offering somewhere you cannot go.
   const pinned = usePinnedList(SIDEBAR_CAP);
