@@ -13,18 +13,25 @@
  */
 import type { z } from "zod";
 
-export function readStored<T>(key: string, schema: z.ZodType<T>): T {
+/** Everywhere this browser is open, or this one window for as long as it is. */
+type Scope = "browser" | "window";
+
+function storage(scope: Scope): Storage {
+  return scope === "window" ? window.sessionStorage : window.localStorage;
+}
+
+export function readStored<T>(key: string, schema: z.ZodType<T>, scope: Scope = "browser"): T {
   try {
-    return schema.parse(window.localStorage.getItem(key));
+    return schema.parse(storage(scope).getItem(key));
   } catch {
     // Blocked storage: the schema's own fallback is still the right answer.
     return schema.parse(null);
   }
 }
 
-export function writeStored(key: string, value: string): void {
+export function writeStored(key: string, value: string, scope: Scope = "browser"): void {
   try {
-    window.localStorage.setItem(key, value);
+    storage(scope).setItem(key, value);
   } catch {
     /* private mode / blocked storage - the session still works */
   }

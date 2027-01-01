@@ -14,7 +14,7 @@ import { SERVICES } from "~/services/registry";
 
 const icons = { diagnostics: SERVICES[0].icon, settings: SERVICES[0].icon };
 
-const EVERYTHING = { kubernetes: { kubevirt: true } };
+const EVERYTHING = { kubernetes: { kubevirt: true, builds: true, imageStreams: true } };
 
 function allEntries(navigate = () => {}): PaletteEntry[] {
   return [...navEntries(navigate, EVERYTHING), ...shellEntries(navigate, icons)];
@@ -81,7 +81,9 @@ describe("navEntries", () => {
     expect(without).not.toContain(id);
     expect(without).toContain("nav:kubernetes:workloads");
     expect(
-      navEntries(() => {}, { kubernetes: { kubevirt: true } }).map((entry) => entry.id),
+      navEntries(() => {}, {
+        kubernetes: { kubevirt: true, builds: true, imageStreams: true },
+      }).map((entry) => entry.id),
     ).toContain(id);
   });
 });

@@ -111,7 +111,7 @@ export interface KubeScopeValue {
  * The fallbacks matter more than the storage. Nothing is stored until someone
  * picks something, so an empty setting means "whatever `kubectl` would do":
  * the kubeconfig's `current-context`, then that context's own namespace, then
- * `default`. Copying those into the settings file on first load would have
+ * `default` - or, for a login that has no `default`, the first it can see. Copying those into the settings file on first load would have
  * frozen them, and `kubectl config use-context` in the window next door would
  * then quietly stop moving this app.
  */
@@ -125,20 +125,69 @@ export function useKubeScope(): KubeScopeValue {
     retry: false,
   });
 
-  return React.useMemo(() => {
-    const known = contexts.data ?? [];
-    const current = known.find((entry) => entry.current)?.name ?? known[0]?.name ?? "";
-    const context = stored.context || current;
-    const namespace =
-      stored.namespace || known.find((entry) => entry.name === context)?.namespace || "default";
-    return {
+  const known = contexts.data ?? [];
+  const context = stored.context || (known.find((entry) => entry.current) ?? known[0])?.name || "";
+  const named = stored.namespace || known.find((entry) => entry.name === context)?.namespace || "";
+  const namespaces = useQuery({
+    ...kubeNamespacesQuery(context),
+    enabled: enabled && contexts.isSuccess && context.length > 0 && named === "",
+  });
+  const listed = namespaces.data?.namespaces ?? [];
+  const fallback =
+    (listed.find((entry) => entry.name === "default") ?? listed[0])?.name ?? "default";
+  const namespace = named || fallback;
+  const ready = context.length > 0 && (named !== "" || !namespaces.isPending);
+
+  return React.useMemo(
+    () => ({
       context,
       namespace,
-      ready: context.length > 0,
+      ready,
       setContext: setKubeContext,
       setNamespace: setKubeNamespace,
-    };
-  }, [stored, contexts.data]);
+    }),
+    [context, namespace, ready],
+  );
+}
+
+/** One definition, so every reader of the list shares one answer. */
+export function kubeNamespacesQuery(context: string) {
+  return {
+    ...trpc.kubernetes.namespaces.queryOptions({ context }),
+    staleTime: 60_000,
+    retry: false,
+  } as const;
+}
+
+/** Namespaces typed by hand for a context, for a login that may not list them. */
+export function useRememberedNamespaces(context: string): ReadonlyArray<string> {
+  return useSettings(
+    (state) => state.settings.providers.kubernetes.namespaces[context] ?? NO_NAMESPACES,
+  );
+}
+
+const NO_NAMESPACES: ReadonlyArray<string> = [];
+const MAX_REMEMBERED = 50;
+
+export function rememberNamespace(context: string, namespace: string): void {
+  const { namespaces } = useSettings.getState().settings.providers.kubernetes;
+  const others = (namespaces[context] ?? []).filter((name) => name !== namespace);
+  updateSettings({
+    providers: {
+      kubernetes: { namespaces: { [context]: [namespace, ...others].slice(0, MAX_REMEMBERED) } },
+    },
+  });
+}
+
+export function forgetNamespace(context: string, namespace: string): void {
+  const { namespaces } = useSettings.getState().settings.providers.kubernetes;
+  updateSettings({
+    providers: {
+      kubernetes: {
+        namespaces: { [context]: (namespaces[context] ?? []).filter((name) => name !== namespace) },
+      },
+    },
+  });
 }
 
 /**

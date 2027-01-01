@@ -1,3 +1,6 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { buildKubeArgv, type KubeBinaries, type KubeExecAuth, kubeScopeFlags } from "./argv.ts";
@@ -91,6 +94,14 @@ describe("oc", () => {
 });
 
 describe("virtctl", () => {
+  it("offers a chosen key, with the home directory filled in", () => {
+    const { args } = buildKubeArgv(
+      auth({ tool: "virtctl", mode: "ssh", vm: "builder", identityFile: "~/.ssh/work" }),
+      BINARIES,
+    );
+    expect(args).toContain(`--identity-file=${join(homedir(), ".ssh/work")}`);
+  });
+
   it("pins the native ssh implementation", () => {
     const { file, args } = buildKubeArgv(
       auth({ tool: "virtctl", mode: "ssh", vm: "builder", user: "fedora" }),

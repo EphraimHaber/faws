@@ -1,8 +1,15 @@
+import { kubeLabelSchema } from "@faws/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Check, Ship } from "lucide-react";
+import { Boxes, Check, Ship, X } from "lucide-react";
 import * as React from "react";
 
-import { useKubeScope } from "~/stores/scope";
+import {
+  forgetNamespace,
+  kubeNamespacesQuery,
+  rememberNamespace,
+  useKubeScope,
+  useRememberedNamespaces,
+} from "~/stores/scope";
 import { trpc } from "~/lib/trpc";
 import { cn } from "~/lib/utils";
 
@@ -21,12 +28,6 @@ export function KubeScopePicker() {
   const [open, setOpen] = React.useState<"context" | "namespace" | null>(null);
 
   const contexts = useQuery({ ...trpc.kubernetes.contexts.queryOptions(), retry: false });
-  const namespaces = useQuery({
-    ...trpc.kubernetes.namespaces.queryOptions({ context }),
-    enabled: context.length > 0,
-    retry: false,
-  });
-
   if (contexts.isError || (contexts.isSuccess && contexts.data.length === 0)) return null;
 
   return (
@@ -63,32 +64,128 @@ export function KubeScopePicker() {
         open={open === "namespace"}
         onToggle={() => setOpen((prev) => (prev === "namespace" ? null : "namespace"))}
       >
-        {/* A role that can exec into a pod does not have to be allowed to list
-            namespaces, so an empty list here is a normal cluster rather than a
-            broken one - and the current namespace still works. */}
-        {namespaces.data === undefined || namespaces.data.length === 0 ? (
-          <p className="px-2 py-1.5 text-[11.5px] text-muted-foreground">
-            {namespaces.isError
-              ? "This context cannot list namespaces."
-              : namespaces.isPending
-                ? "Looking..."
-                : "No namespaces to choose from."}
-          </p>
-        ) : (
-          namespaces.data.map((entry) => (
-            <Choice
-              key={entry.name}
-              label={entry.name}
-              detail={entry.phase}
-              selected={entry.name === namespace}
-              onSelect={() => {
-                setNamespace(entry.name);
-                setOpen(null);
-              }}
-            />
-          ))
-        )}
+        <NamespaceChoices
+          context={context}
+          current={namespace}
+          onSelect={(name) => {
+            setNamespace(name);
+            setOpen(null);
+          }}
+        />
       </Chip>
+    </div>
+  );
+}
+
+/**
+ * The namespaces to choose from, and a box to type one into.
+ *
+ * Typing is not a convenience: a role that can do everything in one namespace
+ * is often not allowed to list them, and then its name is something only the
+ * person knows. A typed one is remembered for its context.
+ */
+function NamespaceChoices({
+  context,
+  current,
+  onSelect,
+}: {
+  context: string;
+  current: string;
+  onSelect: (namespace: string) => void;
+}) {
+  const [typed, setTyped] = React.useState("");
+  const namespaces = useQuery({ ...kubeNamespacesQuery(context), enabled: context.length > 0 });
+  const remembered = useRememberedNamespaces(context);
+
+  const listed = namespaces.data?.namespaces ?? [];
+  const names = new Set(listed.map((entry) => entry.name));
+  const extra = [...new Set([...remembered, current])].filter((name) => name && !names.has(name));
+  const needle = typed.trim().toLowerCase();
+  const fits = (name: string) => name.includes(needle);
+  const isNew = needle !== "" && !names.has(needle) && !extra.includes(needle);
+  const valid = kubeLabelSchema.safeParse(needle).success;
+
+  const choose = () => {
+    const first = listed.find((entry) => fits(entry.name))?.name ?? extra.find(fits);
+    const exact = names.has(needle) || extra.includes(needle);
+    if (exact) onSelect(needle);
+    else if (first) onSelect(first);
+    else if (valid) {
+      rememberNamespace(context, needle);
+      onSelect(needle);
+    }
+  };
+
+  return (
+    <div className="flex flex-col">
+      <input
+        value={typed}
+        onChange={(event) => setTyped(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") choose();
+        }}
+        placeholder="Find or type a namespace"
+        aria-label="Find or type a namespace"
+        spellCheck={false}
+        autoComplete="off"
+        // The list was just opened to choose from; typing is how that starts.
+        autoFocus
+        className="mb-1 h-7 shrink-0 rounded border border-border bg-card px-2 font-mono text-[11.5px] focus:border-primary/50 focus:outline-none"
+      />
+      {isNew && valid ? (
+        <Choice
+          label={`Use ${needle}`}
+          detail="Kept in this list for the context"
+          selected={false}
+          onSelect={() => {
+            rememberNamespace(context, needle);
+            onSelect(needle);
+          }}
+        />
+      ) : null}
+      {listed
+        .filter((entry) => fits(entry.name))
+        .map((entry) => (
+          <Choice
+            key={entry.name}
+            label={entry.name}
+            detail={entry.phase ?? ""}
+            selected={entry.name === current}
+            onSelect={() => onSelect(entry.name)}
+          />
+        ))}
+      {extra.filter(fits).map((name) => (
+        <span key={name} className="flex items-center">
+          <Choice
+            label={name}
+            detail={remembered.includes(name) ? "typed by hand" : "in view"}
+            selected={name === current}
+            onSelect={() => onSelect(name)}
+          />
+          {remembered.includes(name) ? (
+            <button
+              type="button"
+              aria-label={`Forget ${name}`}
+              title="Take it out of this list"
+              onClick={() => forgetNamespace(context, name)}
+              className="grid size-6 shrink-0 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
+        </span>
+      ))}
+      <p className="px-2 py-1.5 text-[11px] text-muted-foreground">
+        {namespaces.isPending
+          ? "Looking…"
+          : namespaces.isError
+            ? namespaces.error.message
+            : namespaces.data.source === "kubeconfig"
+              ? "This login may not list namespaces, so type the one you work in."
+              : namespaces.data.source === "projects"
+                ? "The projects this login belongs to."
+                : `${listed.length} namespace${listed.length === 1 ? "" : "s"}`}
+      </p>
     </div>
   );
 }
@@ -152,7 +249,7 @@ function Choice({
     <button
       type="button"
       onClick={onSelect}
-      className="flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-accent"
+      className="flex w-full min-w-0 cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-left transition-colors hover:bg-accent"
     >
       <Check className={cn("size-3 shrink-0", selected ? "text-primary" : "opacity-0")} />
       <span className="min-w-0 flex-1">

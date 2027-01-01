@@ -9,6 +9,7 @@ import type { ProviderIdOf } from "@faws/kit";
 import { awsManifest } from "@faws/provider-aws-manifest";
 import { kubernetesManifest } from "@faws/provider-kubernetes-manifest";
 import { postgresManifest } from "@faws/provider-postgres-manifest";
+import { registryManifest } from "@faws/provider-registry-manifest";
 import { s3compatManifest } from "@faws/provider-s3compat-manifest";
 
 export const PROVIDER_MANIFESTS = [
@@ -16,6 +17,7 @@ export const PROVIDER_MANIFESTS = [
   kubernetesManifest,
   s3compatManifest,
   postgresManifest,
+  registryManifest,
 ] as const;
 
 export type ProviderId = ProviderIdOf<typeof PROVIDER_MANIFESTS>;

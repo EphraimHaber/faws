@@ -24,10 +24,12 @@
     "@faws/shared": "workspace:*",
     "@kubernetes/client-node": "catalog:",
     "@trpc/server": "catalog:trpc",
+    "ws": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:build",
+    "@types/ws": "catalog:",
     "typescript": "catalog:build",
     "vitest": "catalog:build"
   }

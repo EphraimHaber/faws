@@ -164,6 +164,9 @@ export async function connectHop(spec: HopSpec, ctx: HopContext): Promise<Hop> {
     });
     client.on("ready", () => {
       settled = true;
+      // Small packets go out at once. Holding them back to send together costs
+      // a keystroke, and each step of copying a small file, 40ms.
+      client.setNoDelay(true);
       resolve();
     });
 

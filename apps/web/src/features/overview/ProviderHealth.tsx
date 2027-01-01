@@ -8,6 +8,7 @@ import { EmptyState } from "~/components/ui/empty";
 import { openAddCluster } from "~/features/kube/loginDialogs";
 import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
 import { usePostgresConnections } from "~/features/postgres/usePostgresConnections";
+import { usePackageRegistries, useRegistries } from "~/features/registry/useRegistries";
 import { useS3Connections } from "~/features/s3/useS3Connections";
 import { trpc } from "~/lib/trpc";
 import { findProvider, type ProviderDefinition } from "~/services/registry";
@@ -61,6 +62,8 @@ function Tile({ id }: { id: ProviderId }) {
       return <StorageTile provider={provider} />;
     case "postgres":
       return <PostgresTile provider={provider} />;
+    case "registry":
+      return <RegistryTile provider={provider} />;
   }
 }
 
@@ -127,7 +130,10 @@ function KubernetesTile({ provider }: { provider: ProviderDefinition }) {
               {
                 label: "add-ons",
                 value:
-                  [data.openShift ? "OpenShift" : null, data.kubeVirt ? "KubeVirt" : null]
+                  [
+                    data.openShift ? `OpenShift ${data.openShiftVersion ?? ""}`.trim() : null,
+                    data.kubeVirt ? "KubeVirt" : null,
+                  ]
                     .filter(Boolean)
                     .join(", ") || "none",
               },
@@ -184,6 +190,40 @@ function PostgresTile({ provider }: { provider: ProviderDefinition }) {
         <Link to="/postgres/databases" className={textActionClass}>
           {connections.length > 0 ? "manage databases" : "add a database"}
         </Link>
+      }
+    />
+  );
+}
+
+function RegistryTile({ provider }: { provider: ProviderDefinition }) {
+  const images = useRegistries();
+  const packages = usePackageRegistries();
+  const saved = images.length + packages.length;
+  return (
+    <HealthTile
+      provider={provider}
+      to={
+        images.length === 0 && packages.length > 0 ? "/packages/browse" : "/registry/repositories"
+      }
+      tone={saved > 0 ? "success" : "neutral"}
+      headline={
+        saved > 0
+          ? `${images.length} for images, ${packages.length} for packages`
+          : "No registries saved yet"
+      }
+      facts={[
+        ...images.map(({ name, host }) => ({ label: name, value: host })),
+        ...packages.map(({ name, url }) => ({ label: name, value: url })),
+      ].slice(0, 3)}
+      action={
+        <>
+          <Link to="/registry/push" className={textActionClass}>
+            push images
+          </Link>
+          <Link to="/packages/publish" className={textActionClass}>
+            publish packages
+          </Link>
+        </>
       }
     />
   );

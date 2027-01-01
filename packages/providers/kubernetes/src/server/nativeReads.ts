@@ -24,6 +24,7 @@ import {
   type ConfigurationOptions,
   type ObservableMiddleware,
   setHeaderMiddleware,
+  VersionApi,
 } from "@kubernetes/client-node";
 
 import { KubeUnauthorizedError } from "./errors.ts";
@@ -35,12 +36,15 @@ const TIMEOUT_MS = 10_000;
 export interface NativeReader {
   list(path: NativeList, signal?: AbortSignal): Promise<{ items?: unknown[] }>;
   apiGroups(signal?: AbortSignal): Promise<string[]>;
+  /** `gitVersion`, e.g. `v1.33.5`. */
+  version(signal?: AbortSignal): Promise<string>;
 }
 
 export type NativeList =
   | { kind: "namespaces" }
   | { kind: "pods"; namespace: string }
-  | { kind: "custom"; group: string; version: string; plural: string; namespace: string };
+  | { kind: "custom"; group: string; version: string; plural: string; namespace: string }
+  | { kind: "customCluster"; group: string; version: string; plural: string };
 
 let loaded: { key: string; config: KubeConfig } | null = null;
 
@@ -88,6 +92,7 @@ export function nativeReaderFor(context: KubeContextInfo): NativeReader | null {
   const core = config.makeApiClient(CoreV1Api);
   const custom = config.makeApiClient(CustomObjectsApi);
   const apis = config.makeApiClient(ApisApi);
+  const version = config.makeApiClient(VersionApi);
 
   return {
     async list(path, signal) {
@@ -108,6 +113,11 @@ export function nativeReaderFor(context: KubeContextInfo): NativeReader | null {
               },
               options,
             ) as Promise<unknown>;
+          case "customCluster":
+            return custom.listClusterCustomObject(
+              { group: path.group, version: path.version, plural: path.plural },
+              options,
+            ) as Promise<unknown>;
         }
       });
       // Models carry Dates where the wire has strings; one round trip gives back the wire shape.
@@ -118,6 +128,12 @@ export function nativeReaderFor(context: KubeContextInfo): NativeReader | null {
         apis.getAPIVersions({}, withDeadline(signal)),
       );
       return groups.groups.map((group) => group.name);
+    },
+    async version(signal) {
+      const info = await call(context, cluster.server, () =>
+        version.getCode({}, withDeadline(signal)),
+      );
+      return info.gitVersion;
     },
   };
 }

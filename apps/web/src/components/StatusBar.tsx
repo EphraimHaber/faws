@@ -26,6 +26,7 @@ export function StatusBar({
 }) {
   const sessionCount = useSessions((state) => state.sessions.length);
   const dockOpen = useSessions((state) => state.dockOpen);
+  const onPage = useSessions((state) => state.onPage);
   const toggleDock = useSessions((state) => state.toggleDock);
   const { profile, region, refreshSeconds, setRefreshSeconds } = useScope();
   const awsEnabled = useProviderEnabled("aws");
@@ -101,9 +102,9 @@ export function StatusBar({
             is not a feature people should have to already know about. */}
         <button
           type="button"
-          onClick={() => (sessionCount > 0 ? toggleDock() : onOpenTerminal())}
+          onClick={() => (sessionCount > 0 && !onPage ? toggleDock() : onOpenTerminal())}
           title={
-            sessionCount > 0
+            sessionCount > 0 && !onPage
               ? `${dockOpen ? "Hide" : "Show"} the terminal dock (Ctrl+\`)`
               : "Open a terminal (Cmd+Alt+T)"
           }

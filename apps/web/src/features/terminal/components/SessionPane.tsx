@@ -2,17 +2,18 @@ import { RotateCw, Upload } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
 import type { TerminalSession } from "~/lib/terminal/sessions-model";
 import { openKubeLogin } from "~/features/kube/loginDialogs";
 import { kubeContextOf, useSessions } from "~/stores/sessions";
-import { type DroppedFile, droppedFiles, takeDroppedEntries } from "~/lib/dropped-files";
+import { droppedFiles, takeDroppedEntries } from "~/lib/dropped-files";
+import { useDrops } from "~/features/terminal/useDrops";
+import { focusTerminal, printProblem } from "~/lib/terminal/xterm";
 import { FileDropBar } from "./FileDropBar";
 import { HostKeyPrompt } from "./HostKeyPrompt";
 import { TerminalSurface } from "./TerminalSurface";
 
 /**
- * One tab's contents: the terminal, plus whatever the session needs to say.
+ * One pane's contents: the terminal, plus whatever the session needs to say.
  *
  * Errors and exits are rendered *below* the terminal rather than replacing it.
  * An error after two hundred lines of output is usually explained by those
@@ -22,9 +23,10 @@ import { TerminalSurface } from "./TerminalSurface";
  * An SSH session also takes files: dropped onto the terminal, they are copied
  * to the machine over SFTP on the session's own connection.
  */
-export function SessionPane({ session, active }: { session: TerminalSession; active: boolean }) {
+export function SessionPane({ session, shown }: { session: TerminalSession; shown: boolean }) {
   const retry = useSessions((state) => state.retry);
   const close = useSessions((state) => state.close);
+  const setActive = useSessions((state) => state.setActive);
   const answerPrompt = useSessions((state) => state.answerPrompt);
   const expiredContext =
     session.status === "errored" && session.error?.code === "KubeUnauthorized"
@@ -33,42 +35,42 @@ export function SessionPane({ session, active }: { session: TerminalSession; act
 
   const acceptsFiles = session.kind === "ssh" && session.status === "ready";
   const [over, setOver] = React.useState(false);
-  const [dropped, setDropped] = React.useState<ReadonlyArray<DroppedFile> | null>(null);
+  const { drops, start } = useDrops(session.id);
 
-  const dropHandlers: React.HTMLAttributes<HTMLDivElement> = acceptsFiles
-    ? {
-        onDragOver: (event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "copy";
-          setOver(true);
+  const dropHandlers: React.HTMLAttributes<HTMLDivElement> = {
+    onDragOver: (event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = acceptsFiles ? "copy" : "none";
+      setOver(true);
+    },
+    onDragLeave: (event) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setOver(false);
+    },
+    onDrop: (event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setOver(false);
+      if (!acceptsFiles) return;
+      // Typing goes on in the terminal the files went to.
+      setActive(session.id);
+      focusTerminal(session.id);
+      // Read during the event: the browser empties the list after it.
+      const taken = takeDroppedEntries(event.dataTransfer);
+      const names = taken.entries.map((entry) => entry.name).join(", ");
+      droppedFiles(taken).then(
+        (files) => {
+          if (files.length > 0) start(files);
+          else printProblem(session.id, `${names}: there are no files in it to upload`);
         },
-        onDragLeave: (event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-          setOver(false);
-        },
-        onDrop: (event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          setOver(false);
-          // Read during the event: the browser empties the list after it.
-          const taken = takeDroppedEntries(event.dataTransfer);
-          void droppedFiles(taken).then((files) => {
-            if (files.length > 0) setDropped(files);
-          });
-        },
-      }
-    : {};
+        () => printProblem(session.id, `${names}: could not be read`),
+      );
+    },
+  };
 
   return (
-    <div
-      {...dropHandlers}
-      // Hidden panes keep their layout box: `display: none` measures 0x0, which
-      // makes the fit addon propose nonsense and silences the ResizeObserver
-      // that would otherwise recover when the tab comes back.
-      className={cn("absolute inset-0 flex flex-col", !active && "invisible")}
-      aria-hidden={!active}
-    >
+    <div {...dropHandlers} className="flex min-h-0 flex-1 flex-col">
       {session.prompt?.kind === "hostkey" ? (
         <HostKeyPrompt
           prompt={session.prompt}
@@ -82,9 +84,9 @@ export function SessionPane({ session, active }: { session: TerminalSession; act
         />
       ) : null}
 
-      {dropped ? (
-        <FileDropBar session={session} files={dropped} onDone={() => setDropped(null)} />
-      ) : null}
+      {drops.map((drop) => (
+        <FileDropBar key={drop.id} drop={drop} />
+      ))}
 
       {session.status === "connecting" && session.statusMessage ? (
         <div className="shrink-0 border-b border-border/60 px-3 py-1 font-mono text-[11px] text-muted-foreground">
@@ -93,10 +95,18 @@ export function SessionPane({ session, active }: { session: TerminalSession; act
       ) : null}
 
       <div className="relative min-h-0 flex-1 p-1.5">
-        <TerminalSurface sessionId={session.id} active={active} />
+        <TerminalSurface sessionId={session.id} shown={shown} />
         {over ? (
           <div className="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded-sm border-2 border-dashed border-primary/70 bg-background/60 text-[12px]">
-            <Upload className="mr-1.5 size-3.5" /> Copy to {session.title}
+            {acceptsFiles ? (
+              <>
+                <Upload className="mr-1.5 size-3.5" /> Copy to {session.title}
+              </>
+            ) : session.kind === "ssh" ? (
+              "This session is not connected"
+            ) : (
+              "Files can be dropped onto SSH sessions only"
+            )}
           </div>
         ) : null}
       </div>

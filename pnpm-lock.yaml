@@ -268,6 +268,12 @@ catalogs:
     '@kubernetes/client-node':
       specifier: ^2.0.2
       version: 2.0.2
+    '@novnc/novnc':
+      specifier: ^1.7.0
+      version: 1.7.0
+    '@types/novnc__novnc':
+      specifier: ^1.7.0
+      version: 1.7.0
     '@types/pg':
       specifier: ^8.23.1
       version: 8.23.1
@@ -280,6 +286,9 @@ catalogs:
     '@types/ssh2':
       specifier: ^1.15.5
       version: 1.15.6
+    '@types/ws':
+      specifier: ^8.18.2
+      version: 8.18.2
     '@xterm/addon-fit':
       specifier: ^0.11.0
       version: 0.11.0
@@ -328,6 +337,9 @@ catalogs:
     react-hook-form:
       specifier: ^7.65.0
       version: 7.88.0
+    smol-toml:
+      specifier: ^1.9.1
+      version: 1.9.1
     socket.io:
       specifier: ^4.8.3
       version: 4.8.3
@@ -343,6 +355,9 @@ catalogs:
     tailwind-merge:
       specifier: ^3.4.0
       version: 3.7.0
+    ws:
+      specifier: ^8.23.4
+      version: 8.23.4
     zod:
       specifier: ^4.6.5
       version: 4.6.5
@@ -500,6 +515,9 @@ importers:
       '@faws/provider-postgres':
         specifier: workspace:*
         version: link:../../packages/providers/postgres
+      '@faws/provider-registry':
+        specifier: workspace:*
+        version: link:../../packages/providers/registry
       '@faws/provider-s3compat':
         specifier: workspace:*
         version: link:../../packages/providers/s3compat
@@ -530,6 +548,9 @@ importers:
       superjson:
         specifier: catalog:trpc
         version: 2.2.6
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.4
       zod:
         specifier: 'catalog:'
         version: 4.6.5
@@ -540,6 +561,9 @@ importers:
       '@types/ssh2':
         specifier: 'catalog:'
         version: 1.15.6
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
       tsdown:
         specifier: catalog:build
         version: 0.23.0(typescript@7.0.2)(unrun@0.2.39)
@@ -580,6 +604,9 @@ importers:
       '@hookform/resolvers':
         specifier: 'catalog:'
         version: 5.9.1(ajv@8.20.0)(react-hook-form@7.88.0(react@19.3.0))(zod@4.6.5)
+      '@novnc/novnc':
+        specifier: 'catalog:'
+        version: 1.7.0
       '@tanstack/hotkeys':
         specifier: catalog:tanstack
         version: 0.8.0
@@ -656,6 +683,9 @@ importers:
       '@tailwindcss/vite':
         specifier: catalog:build
         version: 4.3.3(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@types/novnc__novnc':
+        specifier: 'catalog:'
+        version: 1.7.0
       '@types/qrcode':
         specifier: 'catalog:'
         version: 1.5.6
@@ -695,9 +725,15 @@ importers:
       '@faws/provider-postgres-manifest':
         specifier: workspace:*
         version: link:../providers/postgres/manifest
+      '@faws/provider-registry-manifest':
+        specifier: workspace:*
+        version: link:../providers/registry/manifest
       '@faws/provider-s3compat-manifest':
         specifier: workspace:*
         version: link:../providers/s3compat/manifest
+      '@faws/shared':
+        specifier: workspace:*
+        version: link:../shared
       zod:
         specifier: 'catalog:'
         version: 4.6.5
@@ -908,6 +944,9 @@ importers:
       '@trpc/server':
         specifier: catalog:trpc
         version: 11.18.0(typescript@7.0.2)
+      ws:
+        specifier: 'catalog:'
+        version: 8.23.4
       zod:
         specifier: 'catalog:'
         version: 4.6.5
@@ -915,6 +954,9 @@ importers:
       '@types/node':
         specifier: catalog:build
         version: 24.13.4
+      '@types/ws':
+        specifier: 'catalog:'
+        version: 8.18.2
       typescript:
         specifier: catalog:build
         version: 7.0.2
@@ -979,6 +1021,53 @@ importers:
         version: 5.0.1(@types/node@24.13.4)(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   packages/providers/postgres/manifest:
+    dependencies:
+      '@faws/kit':
+        specifier: workspace:*
+        version: link:../../../kit
+    devDependencies:
+      '@types/node':
+        specifier: catalog:build
+        version: 24.13.4
+      typescript:
+        specifier: catalog:build
+        version: 7.0.2
+
+  packages/providers/registry:
+    dependencies:
+      '@faws/contracts':
+        specifier: workspace:*
+        version: link:../../contracts
+      '@faws/kit':
+        specifier: workspace:*
+        version: link:../../kit
+      '@faws/provider-registry-manifest':
+        specifier: workspace:*
+        version: link:manifest
+      '@faws/shared':
+        specifier: workspace:*
+        version: link:../../shared
+      '@trpc/server':
+        specifier: catalog:trpc
+        version: 11.18.0(typescript@7.0.2)
+      smol-toml:
+        specifier: 'catalog:'
+        version: 1.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.5
+    devDependencies:
+      '@types/node':
+        specifier: catalog:build
+        version: 24.13.4
+      typescript:
+        specifier: catalog:build
+        version: 7.0.2
+      vitest:
+        specifier: catalog:build
+        version: 5.0.1(@types/node@24.13.4)(vite@8.3.0(@types/node@24.13.4)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/providers/registry/manifest:
     dependencies:
       '@faws/kit':
         specifier: workspace:*
@@ -1731,6 +1820,9 @@ packages:
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
     engines: {node: '>= 20.19.0'}
+
+  '@novnc/novnc@1.7.0':
+    resolution: {integrity: sha512-ucEJOx4T2avIRCleodk7YobZj5O2Ga2AeLfQ69A/yjG9HHba2+PDgwSkN3FttrmG+70ZGx21sElNFouK13RzyA==}
 
   '@oxc-project/types@0.127.0':
     resolution: {integrity: sha512-aIYXQBo4lCbO4z0R3FHeucQHpF46l2LbMdxRvqvuRuW2OxdnSkcng5B8+K12spgLDj93rtN3+J2Vac/TIO+ciQ==}
@@ -2604,6 +2696,9 @@ packages:
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
 
+  '@types/novnc__novnc@1.7.0':
+    resolution: {integrity: sha512-AvKDMuBFo+yBRIWIjSnTvrSPdTn6VeGuq1QEAepF9BqbQkLE+y/ltgRTiB/Gk2RRm3T+xikh0OKqhvYQIUh84A==}
+
   '@types/pg-cursor@2.7.2':
     resolution: {integrity: sha512-m3xT8bVFCvx98LuzbvXyuCdT/Hjdd/v8ml4jL4K1QF70Y8clOfCFdgoaEB1FWdcSwcpoFYZTJQaMD9/GQ27efQ==}
 
@@ -2641,6 +2736,9 @@ packages:
 
   '@types/ws@8.18.1':
     resolution: {integrity: sha512-ThVF6DCVhA8kUGy+aazFQ4kXQ7E1Ty7A3ypFOe0IcJV8O/M511G99AW24irKrW56Wt44yG9+ij8FaqoBGkuBXg==}
+
+  '@types/ws@8.18.2':
+    resolution: {integrity: sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -4710,6 +4808,10 @@ packages:
     resolution: {integrity: sha512-94hK0Hh8rPqQl2xXc3HsaBoOXKV20MToPkcXvwbISWLEs+64sBq5kFgn2kJDHb1Pry9yrP0dxrCI9RRci7RXKg==}
     engines: {node: '>= 6.0.0', npm: '>= 3.0.0'}
 
+  smol-toml@1.9.1:
+    resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
+    engines: {node: '>= 18'}
+
   socket.io-adapter@2.5.8:
     resolution: {integrity: sha512-6Oy52pbg+kvdCVvjcN+FnY7BvxZ7cIHNScbvztT/It5d0vbwoJoVZmF2gjJmnV0/4WlXRfG15zc45ySk9Ah8bw==}
 
@@ -5164,6 +5266,18 @@ packages:
 
   ws@8.21.3:
     resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -6124,7 +6238,7 @@ snapshots:
       '@types/stream-buffers': 3.0.8
       form-data: 4.0.6
       hpagent: 1.2.0
-      isomorphic-ws: 5.0.0(ws@8.21.3)
+      isomorphic-ws: 5.0.0(ws@8.23.4)
       js-yaml: 5.5.0
       jsonpath-plus: 10.4.0
       openid-client: 6.9.1
@@ -6134,7 +6248,7 @@ snapshots:
       stream-buffers: 3.0.3
       tar-fs: 3.1.4(bare-buffer@3.7.3)
       undici: 8.13.1
-      ws: 8.21.3
+      ws: 8.23.4
     transitivePeerDependencies:
       - bare-abort-controller
       - bare-buffer
@@ -6183,6 +6297,8 @@ snapshots:
   '@noble/hashes@1.4.0': {}
 
   '@noble/hashes@2.4.0': {}
+
+  '@novnc/novnc@1.7.0': {}
 
   '@oxc-project/types@0.127.0':
     optional: true
@@ -6776,6 +6892,8 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
+  '@types/novnc__novnc@1.7.0': {}
+
   '@types/pg-cursor@2.7.2':
     dependencies:
       '@types/node': 24.13.4
@@ -6821,6 +6939,10 @@ snapshots:
     optional: true
 
   '@types/ws@8.18.1':
+    dependencies:
+      '@types/node': 24.13.4
+
+  '@types/ws@8.18.2':
     dependencies:
       '@types/node': 24.13.4
 
@@ -7967,9 +8089,9 @@ snapshots:
 
   isexe@4.0.0: {}
 
-  isomorphic-ws@5.0.0(ws@8.21.3):
+  isomorphic-ws@5.0.0(ws@8.23.4):
     dependencies:
-      ws: 8.21.3
+      ws: 8.23.4
 
   jake@10.9.4:
     dependencies:
@@ -8783,6 +8905,8 @@ snapshots:
 
   smart-buffer@4.2.0: {}
 
+  smol-toml@1.9.1: {}
+
   socket.io-adapter@2.5.8(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
@@ -9224,6 +9348,8 @@ snapshots:
   wrappy@1.0.2: {}
 
   ws@8.21.3: {}
+
+  ws@8.23.4: {}
 
   xmlbuilder@15.1.1: {}
 

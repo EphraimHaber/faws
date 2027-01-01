@@ -45,9 +45,19 @@ export interface KubeContextInfo {
 
 export interface KubeNamespaceInfo {
   readonly name: string;
-  /** `Active` or `Terminating`; a terminating namespace cannot take a new pod. */
-  readonly phase: string;
+  /** `Active` or `Terminating`; a terminating namespace cannot take a new pod. Null when only its name is known. */
+  readonly phase: string | null;
   readonly createdAt: string | null;
+}
+
+/**
+ * The namespaces a context can be pointed at. A login scoped to a few of them
+ * is usually refused the full list, so the names may come from its OpenShift
+ * projects, or from nothing better than the kubeconfig.
+ */
+export interface KubeNamespaces {
+  readonly namespaces: readonly KubeNamespaceInfo[];
+  readonly source: "namespaces" | "projects" | "kubeconfig";
 }
 
 export interface KubeContainerInfo {
@@ -97,6 +107,155 @@ export interface KubeVirtualMachineInfo {
   readonly ready: boolean;
   readonly nodeName: string | null;
   readonly createdAt: string | null;
+  readonly paused: boolean;
+  /** The guest agent answers, which is where the guest OS and its addresses come from. */
+  readonly agentConnected: boolean;
+  /** `Always`, `Manual`, `Halted`, `RerunOnFailure`. */
+  readonly runStrategy: string | null;
+  /** The instance type the machine takes its size from, when it names one. */
+  readonly instanceType: string | null;
+  readonly cpus: number | null;
+  /** As written on the object: `4Gi`. */
+  readonly memory: string | null;
+  readonly guestOs: string | null;
+  readonly addresses: ReadonlyArray<string>;
+  readonly disks: ReadonlyArray<KubeVirtualDisk>;
+  /** Why it cannot move to another node while running, or null when it can. */
+  readonly notMigratable: string | null;
+  /** What the machine reports as wrong: a failed start, a disk that will not attach. */
+  readonly problems: ReadonlyArray<string>;
+  /** Has a display, so its screen can be opened. */
+  readonly graphics: boolean;
+  /** Where its SSH keys come from; empty when it was created without any. */
+  readonly sshKeys: ReadonlyArray<KubeVmKeySource>;
+  /** The login its cloud-init data sets up, when that can be read. */
+  readonly sshLogin: string | null;
+  /** Why the guest agent could not put the keys in place. */
+  readonly sshKeyProblem: string | null;
+  /** What is waiting for the next restart. */
+  readonly restartRequired: string | null;
+}
+
+export interface KubeVmKeySource {
+  /** Null when the keys are written in the machine's own cloud-init data. */
+  readonly secret: string | null;
+  /** `agent` keys follow their secret while the machine runs; `firstBoot` ones are only read once. */
+  readonly via: "agent" | "firstBoot";
+  /** The guest logins an `agent` key is for. */
+  readonly users: ReadonlyArray<string>;
+}
+
+/**
+ * What adding a key came to. Only a machine already watching the secret picks
+ * it up while running.
+ */
+export type KubeVmKeyOutcome = "present" | "live" | "restart" | "nextStart";
+
+/** The websocket that carries a machine's screen; see `kubeScreenQuerySchema` for its query. */
+export const KUBE_SCREEN_PATH = "/api/kubernetes/screen";
+
+/**
+ * The one text message sent before the display's own bytes: whether it could be
+ * opened. A websocket's close reason is too short to hold the cause.
+ */
+export type KubeScreenGreeting =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly message: string; readonly cause?: unknown };
+
+export interface KubeVirtualDisk {
+  readonly name: string;
+  /** `dataVolume`, `persistentVolumeClaim`, `containerDisk`, `cloudInitNoCloud`, ... */
+  readonly kind: string;
+  /** The claim, data volume or image behind it. */
+  readonly source: string | null;
+  readonly size: string | null;
+}
+
+export const KUBE_VM_ACTIONS = ["start", "stop", "restart", "pause", "unpause", "migrate"] as const;
+export type KubeVmAction = (typeof KUBE_VM_ACTIONS)[number];
+
+// ---------------------------------------------------------------------------
+// OpenShift builds and images
+
+export interface KubeBuildConfigInfo {
+  readonly name: string;
+  readonly namespace: string;
+  /** `Docker`, `Source`, `Custom`, `JenkinsPipeline`. */
+  readonly strategy: string;
+  /** The image a build starts from. */
+  readonly builderImage: string | null;
+  /** `Git`, `Dockerfile`, `Binary`, `Image` or `None`. */
+  readonly sourceType: string;
+  readonly gitUri: string | null;
+  readonly gitRef: string | null;
+  readonly contextDir: string | null;
+  /** Where the image goes: `app:latest` for an image stream tag, or a full name. */
+  readonly output: string | null;
+  readonly triggers: ReadonlyArray<string>;
+  readonly runPolicy: string | null;
+  readonly lastVersion: number;
+  readonly createdAt: string | null;
+}
+
+export interface KubeBuildInfo {
+  readonly name: string;
+  readonly namespace: string;
+  readonly buildConfig: string | null;
+  readonly number: number | null;
+  /** `New`, `Pending`, `Running`, `Complete`, `Failed`, `Error`, `Cancelled`. */
+  readonly phase: string;
+  readonly finished: boolean;
+  readonly strategy: string;
+  /** Why it is in this phase, when the build says. */
+  readonly message: string | null;
+  readonly commit: string | null;
+  readonly commitMessage: string | null;
+  readonly author: string | null;
+  readonly triggeredBy: string | null;
+  readonly output: string | null;
+  readonly outputDigest: string | null;
+  readonly createdAt: string | null;
+  readonly startedAt: string | null;
+  readonly finishedAt: string | null;
+}
+
+/** Whether a build has a pod to read a log from yet. */
+export function kubeBuildHasLog(build: Pick<KubeBuildInfo, "phase" | "startedAt">): boolean {
+  return build.phase !== "New" && build.phase !== "Pending" && build.startedAt !== null;
+}
+
+export interface KubeImageRevision {
+  /** `sha256:...` */
+  readonly image: string;
+  /** The full name it is pulled by, digest included. */
+  readonly pullSpec: string;
+  readonly createdAt: string | null;
+}
+
+/** One tag of an image stream, newest image first. */
+export interface KubeImageStreamTagInfo {
+  readonly stream: string;
+  readonly namespace: string;
+  readonly tag: string;
+  /** What the tag follows: another tag or an image outside the cluster. */
+  readonly from: string | null;
+  /** Whether OpenShift re-imports it on a schedule. */
+  readonly scheduled: boolean;
+  /** Pull name inside the cluster, by tag. */
+  readonly internalName: string | null;
+  /** Pull name from outside, when the registry has a route. */
+  readonly publicName: string | null;
+  readonly history: ReadonlyArray<KubeImageRevision>;
+  /** Why the last import failed. */
+  readonly problem: string | null;
+}
+
+/** An image stream; one with no tags has never been pushed or imported to. */
+export interface KubeImageStreamInfo {
+  readonly name: string;
+  readonly namespace: string;
+  readonly createdAt: string | null;
+  readonly tags: ReadonlyArray<KubeImageStreamTagInfo>;
 }
 
 /** One external binary, as the diagnostics and degradation paths read it. */
@@ -135,6 +294,13 @@ export interface KubeDiagnostics {
   readonly openShift: boolean;
   /** KubeVirt is installed, so the virtual machines section has something in it. */
   readonly kubeVirt: boolean;
+  /** Builds are served; an OpenShift from 4.14 on can be installed without them. */
+  readonly builds: boolean;
+  readonly imageStreams: boolean;
+  /** `1.33.5` */
+  readonly kubernetesVersion: string | null;
+  /** `4.20.3`, or `4.20` when this login may not read it and the Kubernetes version tells. */
+  readonly openShiftVersion: string | null;
 }
 
 // ---------------------------------------------------------------------------

@@ -179,6 +179,8 @@ export const ecsDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
     resize(cols, rows) {
       if (!closing) child.resize(cols, rows);
     },
+    pause: () => child.pause(),
+    resume: () => child.resume(),
     async close(reason) {
       if (closing) return;
       closing = true;

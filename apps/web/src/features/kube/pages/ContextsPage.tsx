@@ -1,4 +1,9 @@
-import { type KubeContextInfo, type KubeLoginStatus, kubeUserLabel } from "@faws/contracts";
+import {
+  type KubeContextInfo,
+  type KubeDiagnostics,
+  type KubeLoginStatus,
+  kubeUserLabel,
+} from "@faws/contracts";
 import { relativeTime } from "@faws/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Server, Ship } from "lucide-react";
@@ -105,6 +110,7 @@ export function ContextsPage() {
                   row={row}
                   status={byContext.get(row.name) ?? null}
                   active={row.name === active}
+                  version={row.name === active ? versionOf(diagnostics.data) : null}
                   onUse={() => setContext(row.name)}
                 />
               ))}
@@ -141,15 +147,23 @@ function groupByServer(rows: readonly KubeContextInfo[], filter: string): Server
     }));
 }
 
+/** Which version the context in view runs; the others have not been asked. */
+function versionOf(data: KubeDiagnostics | undefined): string | null {
+  if (data?.openShift) return `OpenShift ${data.openShiftVersion ?? ""}`.trim();
+  return data?.kubernetesVersion ? `Kubernetes ${data.kubernetesVersion}` : null;
+}
+
 function ContextRow({
   row,
   status,
   active,
+  version,
   onUse,
 }: {
   row: KubeContextInfo;
   status: KubeLoginStatus | null;
   active: boolean;
+  version: string | null;
   onUse: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -169,6 +183,7 @@ function ContextRow({
       badges={
         <>
           {active ? <Badge tone="primary">in view</Badge> : null}
+          {version ? <Badge>{version}</Badge> : null}
           {row.current ? <Badge tone="info">kubeconfig default</Badge> : null}
           {row.execPlugin ? (
             <Badge

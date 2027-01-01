@@ -54,8 +54,8 @@ export function ResizeHandle({
   // separator's arrows should only move it while it has focus.
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const step = event.shiftKey ? 16 : 1;
-    const grow = vertical ? "ArrowRight" : "ArrowUp";
-    const shrink = vertical ? "ArrowLeft" : "ArrowDown";
+    const grow = vertical ? "ArrowRight" : "ArrowDown";
+    const shrink = vertical ? "ArrowLeft" : "ArrowUp";
 
     if (event.key === grow) onResize(clamp(size + step * direction));
     else if (event.key === shrink) onResize(clamp(size - step * direction));

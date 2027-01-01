@@ -15,6 +15,8 @@
 import { execKindSchema } from "@faws/contracts";
 import { z } from "zod";
 
+import { layoutSchema } from "./layout.ts";
+
 export const OPEN_TABS_KEY = "faws:terminal:open";
 
 export const openTabSchema = z.array(
@@ -29,8 +31,21 @@ export const openTabSchema = z.array(
 
 export type RememberedTab = z.infer<typeof openTabSchema>[number];
 
-/** Parses what `localStorage` held, or answers with nothing remembered. */
+/** Parses what the window's storage held, or answers with nothing remembered. */
 export const storedOpenTabs = z
   .string()
   .transform((raw) => openTabSchema.parse(JSON.parse(raw)))
   .catch([]);
+
+/** Which tab each of those was in and where, kept apart so that losing it costs only the arrangement. */
+export const TAB_LAYOUT_KEY = "faws:terminal:layout";
+
+const tabLayoutSchema = z.object({
+  tabs: z.array(z.object({ layout: layoutSchema, focus: z.string() })),
+  activeId: z.string().nullable(),
+});
+
+export const storedTabLayout = z
+  .string()
+  .transform((raw) => tabLayoutSchema.parse(JSON.parse(raw)))
+  .catch({ tabs: [], activeId: null });

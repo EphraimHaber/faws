@@ -15,6 +15,9 @@ import {
   settingsSchema,
 } from "./settings.ts";
 
+const feedUrl = (value: unknown) =>
+  settingsSchema.parse({ updates: { feedUrl: value } }).updates.feedUrl;
+
 function entry(arn: string, at: string): SilenceEntry {
   return { arn, label: arn, context: "", at };
 }
@@ -59,6 +62,7 @@ describe("settingsSchema", () => {
     expect(next.providers.kubernetes).toEqual({
       enabled: true,
       scope: { context: "prod", namespace: "payments" },
+      namespaces: {},
     });
     expect(next.providers.aws).toBe(DEFAULT_SETTINGS.providers.aws);
   });
@@ -108,8 +112,6 @@ describe("settingsSchema", () => {
   });
 
   it("updates from GitHub unless an http(s) folder is named", () => {
-    const feedUrl = (value: unknown) =>
-      settingsSchema.parse({ updates: { feedUrl: value } }).updates.feedUrl;
     expect(feedUrl(" https://nexus.corp/repository/faws/ ")).toBe(
       "https://nexus.corp/repository/faws/",
     );
@@ -129,6 +131,14 @@ describe("settingsSchema", () => {
     expect(applyPatch(DEFAULT_SETTINGS, { terminal: { ssmBash: true } }).terminal.ssmBash).toBe(
       true,
     );
+  });
+
+  it("allows 32 open sessions unless told otherwise, and never none", () => {
+    expect(DEFAULT_SETTINGS.terminal.maxSessions).toBe(32);
+    expect(settingsSchema.parse({ terminal: { maxSessions: 0 } }).terminal.maxSessions).toBe(32);
+    expect(
+      applyPatch(DEFAULT_SETTINGS, { terminal: { maxSessions: 64 } }).terminal.maxSessions,
+    ).toBe(64);
   });
 
   it("keeps a finished deploy on screen for two minutes unless told otherwise, and carries the choice", () => {

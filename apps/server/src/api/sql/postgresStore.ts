@@ -11,16 +11,9 @@ import {
 } from "@faws/provider-postgres/server";
 import { postgresCredentialsFile } from "@faws/shared/dataDir";
 
-import { createLogger } from "../../shared/logger.ts";
-import {
-  describeError,
-  readSettingsFile,
-  writeSettingsFileAtomic,
-} from "../settings/settings.file.ts";
+import { createPasswordFile } from "../../shared/passwordFile.ts";
 import { settingsStore } from "../settings/settings.instance.ts";
 import type { SettingsStore } from "../settings/settings.store.ts";
-
-const log = createLogger("postgres-connections");
 
 export function createSettingsPostgresStore(
   store: () => SettingsStore = settingsStore,
@@ -43,56 +36,14 @@ export function createSettingsPostgresStore(
 export function createFilePasswordStore(
   file: string = postgresCredentialsFile(),
 ): PostgresPasswordStore {
-  let passwords: Map<string, string> | null = null;
-
-  // an unreadable file fails the call rather than reading as empty, which the
-  // next write would persist over every other connection's password
-  async function loaded(): Promise<Map<string, string>> {
-    if (passwords) return passwords;
-    let result;
-    try {
-      result = await readSettingsFile(file);
-    } catch (err) {
-      throw new PostgresConnectError(
-        `Could not read the stored PostgreSQL passwords: ${describeError(err)}`,
+  return createPasswordFile(
+    file,
+    (reason) =>
+      new PostgresConnectError(
+        `Could not read the stored PostgreSQL passwords: ${reason}`,
         "BadConfiguration",
-      );
-    }
-    if (result.corruptedTo) {
-      log.error(
-        { file, movedTo: result.corruptedTo },
-        "postgres password file was unreadable and has been moved aside",
-      );
-    }
-    const entries = new Map<string, string>();
-    for (const [id, raw] of Object.entries(result.raw ?? {})) {
-      const password = (raw as { password?: unknown } | null)?.password;
-      if (typeof password === "string") entries.set(id, password);
-    }
-    passwords = entries;
-    return passwords;
-  }
-
-  async function persist(): Promise<void> {
-    const entries = await loaded();
-    await writeSettingsFileAtomic(
-      file,
-      Object.fromEntries([...entries].map(([id, password]) => [id, { password }])),
-    );
-  }
-
-  return {
-    read: async (id) => (await loaded()).get(id) ?? null,
-    write: async (id, password) => {
-      (await loaded()).set(id, password);
-      await persist();
-    },
-    remove: async (id) => {
-      if (!(await loaded()).delete(id)) return;
-      await persist();
-    },
-    ids: async () => [...(await loaded()).keys()],
-  };
+      ),
+  );
 }
 
 /** called once from `main.ts`, after the settings file has been loaded. */

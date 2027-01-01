@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 
-import { sshMachineInputSchema } from "@faws/contracts";
+import { sshKeyInputSchema, sshMachineInputSchema } from "@faws/contracts";
 import { listExecTargets, listSshHosts, readSshConfig } from "@faws/core";
 import { z } from "zod";
 
 import { guard, publicProcedure, router, scopeInput } from "../../trpc/index.ts";
+import { listSshKeyFiles } from "./ssh/keyFiles.ts";
 import { deleteRecording, listRecordings } from "./recorder.ts";
-import { listSessions } from "./session.registry.ts";
+import { listSessions, maxSessionsFromEnv, sessionFolder } from "./session.registry.ts";
 import { resolveSessionPlugin } from "@faws/provider-aws/server";
 
 import { settingsStore } from "../settings/settings.instance.ts";
@@ -30,6 +31,9 @@ export const execRouter = router({
     };
   }),
 
+  /** What the environment fixes, which Settings then shows rather than offers. */
+  limits: publicProcedure.query(() => ({ maxSessionsFromEnv: maxSessionsFromEnv() })),
+
   /** EC2 instances and how each one could be reached. */
   targets: publicProcedure
     .input(scopeInput)
@@ -37,6 +41,35 @@ export const execRouter = router({
 
   /** Host aliases from ~/.ssh/config, for the new-session picker. */
   sshHosts: publicProcedure.query(() => listSshHosts(readSshConfig())),
+
+  /** Public keys in ~/.ssh, for saving one without pasting it. */
+  sshKeyFiles: publicProcedure.query(() => listSshKeyFiles()),
+
+  /** Saved SSH keys, listed in the settings snapshot as the machines are. */
+  keys: router({
+    save: publicProcedure
+      .meta({ effect: "local" })
+      .input(sshKeyInputSchema)
+      .mutation(({ input }) => {
+        const key = { ...input, id: input.id ?? randomUUID() };
+        settingsStore().applySshKey({ op: "save", key });
+        return key;
+      }),
+    remove: publicProcedure
+      .meta({ effect: "local" })
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ input }) => {
+        settingsStore().applySshKey({ op: "remove", id: input.id });
+        return { ok: true } as const;
+      }),
+    setDefault: publicProcedure
+      .meta({ effect: "local" })
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ input }) => {
+        settingsStore().applySshKey({ op: "default", id: input.id });
+        return { ok: true } as const;
+      }),
+  }),
 
   /**
    * Saved SSH machines. They live in the settings snapshot, which every window
@@ -62,6 +95,11 @@ export const execRouter = router({
         return { ok: true } as const;
       }),
   }),
+
+  /** Where a shell is right now, for offering that folder to a drop. */
+  sessionFolder: publicProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .query(({ input }) => sessionFolder(input.sessionId)),
 
   sessions: publicProcedure.query(() => listSessions()),
 

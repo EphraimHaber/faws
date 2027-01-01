@@ -34,6 +34,9 @@ export interface InteractiveChild {
   onExit(listener: (code: number | null) => void): void;
   write(chunk: Uint8Array): void;
   resize(cols: number, rows: number): void;
+  /** Stops and restarts reading its output. */
+  pause(): void;
+  resume(): void;
   /** Ends the child, insisting with SIGKILL after the grace period. */
   kill(graceMs: number): Promise<void>;
 }
@@ -57,6 +60,8 @@ interface PtyModule {
     write(data: string): void;
     resize(cols: number, rows: number): void;
     kill(signal?: string): void;
+    pause(): void;
+    resume(): void;
     pid: number;
   };
 }
@@ -127,6 +132,8 @@ function spawnWithPty(
         /* the child is gone */
       }
     },
+    pause: () => child.pause(),
+    resume: () => child.resume(),
     kill: async (graceMs) => {
       if (exited) return;
       try {
@@ -172,6 +179,14 @@ function spawnWithPipes(file: string, args: string[], options: SpawnOptions): In
     write: (chunk) => child.stdin.write(chunk),
     resize: () => {
       /* No TTY, so there is no window size to set. */
+    },
+    pause: () => {
+      child.stdout.pause();
+      child.stderr.pause();
+    },
+    resume: () => {
+      child.stdout.resume();
+      child.stderr.resume();
     },
     kill: async (graceMs) => {
       if (exited) return;

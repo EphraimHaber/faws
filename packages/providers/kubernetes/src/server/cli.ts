@@ -20,6 +20,8 @@ const MAX_STDOUT_BYTES = 16 * 1024 * 1024;
 export interface KubeCliOptions {
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
+  /** Written to the command's stdin, for `-f -`. */
+  readonly input?: string;
 }
 
 /** A command that ran and refused, carrying what it said about it. */
@@ -62,7 +64,7 @@ export function runKubeText(
   options: KubeCliOptions = {},
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       file,
       [...args],
       {
@@ -92,5 +94,10 @@ export function runKubeText(
         resolve(stdout);
       },
     );
+    if (options.input !== undefined) {
+      // A command that fails before reading closes the pipe; its exit says why.
+      child.stdin?.on("error", () => undefined);
+      child.stdin?.end(options.input);
+    }
   });
 }

@@ -31,6 +31,7 @@
     "@faws/provider-aws": "workspace:*",
     "@faws/provider-kubernetes": "workspace:*",
     "@faws/provider-postgres": "workspace:*",
+    "@faws/provider-registry": "workspace:*",
     "@faws/provider-s3compat": "workspace:*",
     "@faws/shared": "workspace:*",
     "@faws/socket-io-events": "workspace:*",
@@ -41,11 +42,13 @@
     "socket.io": "catalog:",
     "ssh2": "catalog:",
     "superjson": "catalog:trpc",
+    "ws": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:build",
     "@types/ssh2": "catalog:",
+    "@types/ws": "catalog:",
     "tsdown": "catalog:build",
     "typescript": "catalog:build",
     "vitest": "catalog:build"

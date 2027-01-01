@@ -15,6 +15,8 @@
  */
 import { z } from "zod";
 
+import { sshIdentityFileSchema } from "./ssh-keys.ts";
+
 /** Terminal geometry, in character cells. */
 const geometrySchema = z.object({
   cols: z.number().int().min(1).max(1000),
@@ -82,7 +84,11 @@ export type SshTransport = z.infer<typeof sshTransportSchema>;
 const dnsLabel = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/;
 const dnsSubdomain = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$/;
 
-const kubeNameSchema = z.string().min(1).max(253).regex(dnsSubdomain, "Not a Kubernetes name.");
+export const kubeNameSchema = z
+  .string()
+  .min(1)
+  .max(253)
+  .regex(dnsSubdomain, "Not a Kubernetes name.");
 export const kubeLabelSchema = z.string().min(1).max(63).regex(dnsLabel, "Not a Kubernetes name.");
 
 /**
@@ -102,6 +108,13 @@ export const kubeContextSchema = z
   .min(1)
   .max(253)
   .regex(/^[^-\s][^\s]*$/, "A context name cannot start with - or contain spaces.");
+
+/** An account inside a virtual machine, fenced for the same reason. */
+export const kubeGuestLoginSchema = z
+  .string()
+  .min(1)
+  .max(32)
+  .regex(/^[a-z_][a-z0-9_-]*$/, "Not a login name.");
 
 /**
  * What to run, and with which tool.
@@ -138,14 +151,18 @@ export const kubeTargetSchema = z.discriminatedUnion("tool", [
     mode: z.enum(["ssh", "console"]),
     vm: kubeNameSchema,
     /** The guest login for `ssh`; `console` attaches to the serial port instead. */
-    user: z
-      .string()
-      .min(1)
-      .max(32)
-      .regex(/^[a-z_][a-z0-9_-]*$/, "Not a login name.")
-      .optional(),
+    user: kubeGuestLoginSchema.optional(),
+    /** The private key `ssh` offers, by path; ssh-agent's are offered either way. */
+    identityFile: sshIdentityFileSchema.optional(),
   }),
 ]);
+
+/** Which machine's screen to open. */
+export const kubeScreenQuerySchema = z.object({
+  context: kubeContextSchema,
+  namespace: kubeLabelSchema,
+  vm: kubeNameSchema,
+});
 
 export type KubeTarget = z.infer<typeof kubeTargetSchema>;
 export type KubeTool = KubeTarget["tool"];
@@ -412,6 +429,8 @@ export const kubeSshFormSchema = z.object({
   namespace: z.string().trim().min(1, "Pick a namespace."),
   vm: z.string().trim().min(1, "Enter a virtual machine name."),
   user: z.string().trim().min(1, "Enter the guest login to use."),
+  /** A saved key's id, or empty to leave it to ssh-agent. */
+  key: z.string().default(""),
 });
 
 export type KubeExecFormInput = z.input<typeof kubeExecFormSchema>;

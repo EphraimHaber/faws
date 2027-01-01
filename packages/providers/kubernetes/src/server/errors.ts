@@ -36,6 +36,17 @@ export class KubeUnauthorizedError extends DomainError {
   }
 }
 
+/** The API server refused a change or a log, in its own words. */
+export class KubeRequestError extends DomainError {
+  readonly kind = "KubeRequestError";
+  readonly status = "PRECONDITION_FAILED";
+
+  constructor(message: string) {
+    super(message);
+    this.name = "KubeRequestError";
+  }
+}
+
 /** A login that did not go through, for a reason the person can act on: a wrong password, an expired token. */
 export class KubeLoginError extends DomainError {
   readonly kind = "KubeLoginError";

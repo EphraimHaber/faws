@@ -8,6 +8,7 @@ import {
 } from "@faws/provider-aws/server";
 import { kubernetesServer } from "@faws/provider-kubernetes/server";
 import { postgresServer } from "@faws/provider-postgres/server";
+import { registryServer } from "@faws/provider-registry/server";
 
 import { appRouter as hostAppRouter } from "./api/app/app.router.ts";
 import { desktopRouter } from "./api/desktop/desktop.router.ts";
@@ -37,7 +38,7 @@ export const appRouter = router({
   ecs: ecsRouter,
   ecsActions: ecsActionsRouter,
   exec: execRouter,
-  ...mountProviders([kubernetesServer, postgresServer]),
+  ...mountProviders([kubernetesServer, postgresServer, registryServer]),
   providers: providersRouter,
   s3Connections: s3ConnectionsRouter,
   settings: settingsRouter,

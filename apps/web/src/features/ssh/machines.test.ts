@@ -17,6 +17,7 @@ describe("machineTarget", () => {
   it("dials directly and leaves user and port to ~/.ssh/config when unset", () => {
     expect(machineTarget(base)).toEqual({
       kind: "ssh",
+      name: "db",
       transport: { via: "direct", host: "db.internal" },
     });
   });
@@ -24,6 +25,7 @@ describe("machineTarget", () => {
   it("rides the jump chain and carries an explicit login and port", () => {
     expect(machineTarget({ ...base, user: "ops", port: 2222, jump: ["bastion"] })).toEqual({
       kind: "ssh",
+      name: "db",
       transport: { via: "jump", host: "db.internal", jump: ["bastion"] },
       user: "ops",
       port: 2222,

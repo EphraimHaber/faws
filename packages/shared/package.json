@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./glob": {
+      "types": "./src/glob.ts",
+      "default": "./src/glob.ts"
+    },
     "./dataDir": {
       "types": "./src/dataDir.ts",
       "default": "./src/dataDir.ts"

@@ -195,6 +195,8 @@ export const ssmDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
       if (closing) return;
       child.resize(cols, rows);
     },
+    pause: () => child.pause(),
+    resume: () => child.resume(),
     async close(reason) {
       if (closing) return;
       closing = true;

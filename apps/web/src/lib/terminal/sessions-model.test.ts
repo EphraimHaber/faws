@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   addSession,
   applyStatus,
+  arrangeSessions,
   closeSession,
   describeStatus,
   displayOrder,
@@ -10,11 +11,15 @@ import {
   groupSessions,
   isFinished,
   markUnread,
+  movePane,
   nextActiveAfterClose,
+  replaceSession,
   setActive,
   type SessionsState,
   type TerminalSession,
+  tabOf,
 } from "./sessions-model.ts";
+import { panesOf } from "./layout.ts";
 
 function withTabs(...ids: string[]): SessionsState {
   return ids.reduce<SessionsState>(
@@ -253,5 +258,72 @@ describe("describeStatus", () => {
       error: { code: "AccessDenied", userMessage: "Not allowed to start a session." },
     };
     expect(describeStatus(failed)).toBe("failed: Not allowed to start a session.");
+  });
+});
+
+const plain = (id: string) => ({
+  id,
+  kind: "ssh" as const,
+  title: id,
+  subtitle: id,
+  scope: "host",
+  recordingPath: null,
+  statusMessage: null,
+});
+
+const shape = (state: SessionsState) => state.tabs.map((tab) => panesOf(tab.layout));
+
+describe("split tabs", () => {
+  /** `a` and `b` share the first tab, `c` has the second. */
+  const split = addSession(
+    addSession(addSession(EMPTY_SESSIONS, plain("a")), plain("c")),
+    plain("b"),
+    { beside: "a", side: "right" },
+  );
+
+  it("puts a session beside another and gives it the keyboard", () => {
+    expect(shape(split)).toEqual([["a", "b"], ["c"]]);
+    expect(split.activeId).toBe("b");
+  });
+
+  it("does not call output unread in a pane that is on screen", () => {
+    expect(markUnread(split, "a")).toBe(split);
+    const seen = setActive(markUnread(split, "c"), "c");
+    expect(seen.sessions.some((session) => session.unread)).toBe(false);
+  });
+
+  it("stays in the tab when one of its panes closes", () => {
+    const state = closeSession(split, "b");
+    expect(shape(state)).toEqual([["a"], ["c"]]);
+    expect(state.activeId).toBe("a");
+    expect(closeSession(state, "a").activeId).toBe("c");
+  });
+
+  it("moves panes and whole tabs", () => {
+    const own = movePane(split, "b", {});
+    expect(shape(own)).toEqual([["a"], ["c"], ["b"]]);
+    const joined = movePane(split, "a", { whole: true, place: { beside: "c", side: "top" } });
+    expect(shape(joined)).toEqual([["a", "b", "c"]]);
+    expect(joined.activeId).toBe("b");
+    expect(movePane(split, "c", {})).toBe(split);
+    expect(movePane(split, "a", { whole: true, place: { beside: "b", side: "top" } })).toBe(split);
+  });
+
+  it("reconnects in place", () => {
+    const state = replaceSession(split, "a", plain("a2"));
+    expect(shape(state)).toEqual([["a2", "b"], ["c"]]);
+    expect(state.activeId).toBe("b");
+    expect(state.sessions.map((session) => session.id)).toEqual(["c", "b", "a2"]);
+  });
+
+  it("comes back arranged as it was, without what is gone", () => {
+    const fresh = [plain("b"), plain("c"), plain("d")].reduce(
+      (state, session) => addSession(state, session),
+      EMPTY_SESSIONS,
+    );
+    const state = arrangeSessions(fresh, split.tabs, "b");
+    expect(shape(state)).toEqual([["b"], ["c"], ["d"]]);
+    expect(state.activeId).toBe("b");
+    expect(tabOf(state.tabs, "d")?.focus).toBe("d");
   });
 });

@@ -70,3 +70,16 @@ export function s3CredentialsFile(): string {
 export function postgresCredentialsFile(): string {
   return path.join(credentialsDir(), "postgres.json");
 }
+
+/** Passwords for saved container registries, keyed by connection id. */
+export function registryCredentialsFile(): string {
+  return path.join(credentialsDir(), "registry.json");
+}
+
+/**
+ * Where dropped images and packages wait to be pushed. Not the system temp
+ * folder, which on many Linux machines is memory: an image can be gigabytes.
+ */
+export function droppedFilesDir(): string {
+  return path.join(resolveDataDir(), "dropped-files");
+}

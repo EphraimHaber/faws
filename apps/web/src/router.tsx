@@ -28,7 +28,7 @@ import { initUpdates } from "~/stores/updates";
 import { useUpdatesConfig } from "~/hooks/useUpdatesConfig";
 import { useDesktopMenu } from "~/hooks/useDesktopMenu";
 import { KubeLoginDialogs } from "~/features/kube/components/KubeLoginDialogs";
-import { useKubeDiagnostics } from "~/features/kube/useKubeDiagnostics";
+import { useNavRuntime } from "~/features/kube/useKubeDiagnostics";
 import { useSettings } from "~/stores/settings";
 import { CommandPalette } from "~/components/CommandPalette";
 import { KeyboardHelp } from "~/components/KeyboardHelp";
@@ -46,6 +46,7 @@ import { CLUSTER_TABS, ClusterPage } from "~/features/ecs/pages/ClusterPage";
 import { kubeScopeSearch } from "~/features/kube/scope-link";
 import { HomePage } from "~/pages/HomePage";
 import { NewSessionDialog } from "~/features/terminal/components/NewSessionDialog";
+import { TerminalHost } from "~/features/terminal/components/TerminalHost";
 import { TerminalDock } from "~/features/terminal/components/TerminalDock";
 import { blurTerminal } from "~/lib/terminal/xterm";
 import { useSessions } from "~/stores/sessions";
@@ -58,6 +59,11 @@ import { BUCKET_TABS, BucketPage } from "~/features/s3/pages/BucketPage";
  * what `defaultPreload: "intent"` does. The shell paints without waiting for
  * Monaco, xterm or any one feature's code.
  */
+const KeysPage = lazyRouteComponent(() => import("~/features/ssh/pages/KeysPage"), "KeysPage");
+const VmScreenPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/VmScreenPage"),
+  "VmScreenPage",
+);
 const WhatsNewPage = lazyRouteComponent(() => import("~/pages/WhatsNewPage"), "WhatsNewPage");
 const ApiGatewayIndexPage = lazyRouteComponent(
   () => import("~/features/api-gateway/pages/ApiGatewayIndexPage"),
@@ -142,6 +148,39 @@ const MachinesPage = lazyRouteComponent(
 const SshConnectionsPage = lazyRouteComponent(
   () => import("~/features/ssh/pages/SshConnectionsPage"),
   "SshConnectionsPage",
+);
+const PushPage = lazyRouteComponent(() => import("~/features/registry/pages/PushPage"), "PushPage");
+const RepositoriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/RepositoriesPage"),
+  "RepositoriesPage",
+);
+const RegistriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/RegistriesPage"),
+  "RegistriesPage",
+);
+const PublishPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PublishPage"),
+  "PublishPage",
+);
+const PackagesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PackagesPage"),
+  "PackagesPage",
+);
+const PackageRegistriesPage = lazyRouteComponent(
+  () => import("~/features/registry/pages/PackageRegistriesPage"),
+  "PackageRegistriesPage",
+);
+const BuildConfigsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/BuildConfigsPage"),
+  "BuildConfigsPage",
+);
+const BuildsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/BuildsPage"),
+  "BuildsPage",
+);
+const ImageStreamsPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/ImageStreamsPage"),
+  "ImageStreamsPage",
 );
 const PostgresDatabasesPage = lazyRouteComponent(
   () => import("~/features/postgres/pages/DatabasesPage"),
@@ -588,6 +627,111 @@ const kubeVirtualMachinesRoute = createRoute({
   component: VirtualMachinesPage,
 });
 
+const kubeVmScreenRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/virtual-machines/$vm/screen",
+  validateSearch: z.object({
+    context: z.string().max(300).optional().catch(undefined),
+    namespace: z.string().max(63).optional().catch(undefined),
+  }),
+  component: VmScreenPage,
+});
+
+const kubeBuildConfigsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/build-configs",
+  validateSearch: filterSearch,
+  component: BuildConfigsPage,
+});
+
+const kubeBuildsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/builds",
+  validateSearch: filterSearch.extend({
+    /** The build whose log is open. */
+    build: z.string().max(253).optional().catch(undefined),
+  }),
+  component: BuildsPage,
+});
+
+const kubeImageStreamsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/image-streams",
+  validateSearch: filterSearch.extend({
+    /** `stream:tag`, whose history is open. */
+    tag: z.string().max(400).optional().catch(undefined),
+  }),
+  component: ImageStreamsPage,
+});
+
+const registryIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry",
+  beforeLoad: () => {
+    throw redirect({ to: "/registry/push" });
+  },
+});
+
+const registryPushRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/push",
+  validateSearch: filterSearch,
+  component: PushPage,
+});
+
+/** Goes deeper as params are added: a registry, a repository, a tag. */
+const registryRepositoriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/repositories",
+  validateSearch: filterSearch.extend({
+    registry: z.string().max(64).optional().catch(undefined),
+    namespace: z.string().max(200).optional().catch(undefined),
+    repository: z.string().max(255).optional().catch(undefined),
+    tag: z.string().max(140).optional().catch(undefined),
+  }),
+  component: RepositoriesPage,
+});
+
+const registryRegistriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/registry/registries",
+  component: RegistriesPage,
+});
+
+const packagesIndexRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages",
+  beforeLoad: () => {
+    throw redirect({ to: "/packages/publish" });
+  },
+});
+
+const packagesPublishRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/publish",
+  validateSearch: filterSearch,
+  component: PublishPage,
+});
+
+const packagesBrowseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/browse",
+  validateSearch: filterSearch.extend({
+    registry: z.string().max(64).optional().catch(undefined),
+    /** What was searched for; `q` filters the versions of one package. */
+    find: z.string().max(214).optional().catch(undefined),
+    name: z.string().max(214).optional().catch(undefined),
+    version: z.string().max(256).optional().catch(undefined),
+  }),
+  component: PackagesPage,
+});
+
+const packagesRegistriesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/packages/registries",
+  component: PackageRegistriesPage,
+});
+
 const sessionsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/sessions",
@@ -614,6 +758,12 @@ const sshMachinesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/ssh/machines",
   component: MachinesPage,
+});
+
+const sshKeysRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ssh/keys",
+  component: KeysPage,
 });
 
 const sshConnectionsRoute = createRoute({
@@ -766,10 +916,23 @@ const routeTree = rootRoute.addChildren([
   kubeContextsRoute,
   kubeWorkloadsRoute,
   kubeVirtualMachinesRoute,
+  kubeVmScreenRoute,
+  kubeBuildConfigsRoute,
+  kubeBuildsRoute,
+  kubeImageStreamsRoute,
+  registryIndexRoute,
+  registryPushRoute,
+  registryRepositoriesRoute,
+  registryRegistriesRoute,
+  packagesIndexRoute,
+  packagesPublishRoute,
+  packagesBrowseRoute,
+  packagesRegistriesRoute,
   sessionsRoute,
   sessionRecordingsRoute,
   sshIndexRoute,
   sshMachinesRoute,
+  sshKeysRoute,
   sshConnectionsRoute,
   toolsIndexRoute,
   qrRoute,
@@ -845,9 +1008,8 @@ function RootLayout() {
 function AppShell() {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [helpOpen, setHelpOpen] = React.useState(false);
-  const [newSession, setNewSession] = React.useState<"closed" | "instance" | "ssh" | "kube">(
-    "closed",
-  );
+  const newSession = useSessions((state) => state.dialog);
+  const setNewSession = useSessions((state) => state.setDialog);
   const { location } = useRouterState();
 
   // Capture server logs for the whole session, not just while /logs is open.
@@ -857,8 +1019,7 @@ function AppShell() {
   React.useEffect(() => initUpdates(), []);
   useUpdatesConfig();
 
-  const kubeVirt = useKubeDiagnostics().data?.kubeVirt ?? false;
-  useDesktopMenu(React.useMemo(() => ({ kubernetes: { kubevirt: kubeVirt } }), [kubeVirt]));
+  useDesktopMenu(useNavRuntime());
 
   // The desktop menu navigates by posting to the server, which fans the
   // target out as a `nav` event. The path comes from our own menu table.
@@ -883,6 +1044,9 @@ function AppShell() {
   const dockSessions = useSessions((state) => state.sessions);
   const dockActiveId = useSessions((state) => state.activeId);
   const dockOpen = useSessions((state) => state.dockOpen);
+  const terminalsOnPage = useSessions((state) => state.onPage);
+  const splitTerminal = useSessions((state) => state.split);
+  const activateBeside = useSessions((state) => state.activateBeside);
   const toggleDock = useSessions((state) => state.toggleDock);
   const toggleFullscreen = useSessions((state) => state.toggleFullscreen);
   const activateRelative = useSessions((state) => state.activateRelative);
@@ -895,6 +1059,12 @@ function AppShell() {
   React.useEffect(() => {
     restoreSessions();
   }, [restoreSessions]);
+
+  // An SSH session opened from anywhere is shown on its page.
+  const pageRequests = useSessions((state) => state.pageRequests);
+  React.useEffect(() => {
+    if (pageRequests > 0) void router.navigate({ to: "/ssh/connections" });
+  }, [pageRequests]);
 
   useHotkeys(
     [
@@ -950,7 +1120,7 @@ function AppShell() {
         callback: () => toggleDock(),
         options: {
           ignoreInputs: false,
-          enabled: hasSessions,
+          enabled: hasSessions && !terminalsOnPage,
           meta: describe("Terminal", "Show or hide the terminal dock"),
         },
       },
@@ -988,10 +1158,48 @@ function AppShell() {
         callback: () => toggleFullscreen(),
         options: {
           ignoreInputs: false,
-          enabled: hasSessions && dockOpen,
+          enabled: hasSessions && (dockOpen || terminalsOnPage),
           meta: describe("Terminal", "Fill the window with the terminal"),
         },
       },
+      {
+        hotkey: "Mod+Alt+D",
+        callback: () => {
+          if (dockActiveId) splitTerminal(dockActiveId, "right");
+        },
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", "Split the terminal to the right"),
+        },
+      },
+      {
+        hotkey: "Mod+Alt+Shift+D",
+        callback: () => {
+          if (dockActiveId) splitTerminal(dockActiveId, "bottom");
+        },
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", "Split the terminal downwards"),
+        },
+      },
+      ...(
+        [
+          ["Mod+Alt+ArrowLeft", "left"],
+          ["Mod+Alt+ArrowRight", "right"],
+          ["Mod+Alt+ArrowUp", "top"],
+          ["Mod+Alt+ArrowDown", "bottom"],
+        ] as const
+      ).map(([hotkey, side]) => ({
+        hotkey,
+        callback: () => activateBeside(side),
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", `Go to the pane on the ${side}`),
+        },
+      })),
       {
         hotkey: "Mod+Alt+W",
         callback: () => {
@@ -1000,7 +1208,7 @@ function AppShell() {
         options: {
           ignoreInputs: false,
           enabled: hasSessions,
-          meta: describe("Terminal", "Close this terminal tab"),
+          meta: describe("Terminal", "Close this terminal"),
         },
       },
     ],
@@ -1020,6 +1228,7 @@ function AppShell() {
         </main>
       </div>
       <TerminalDock />
+      <TerminalHost />
       <NewSessionDialog
         open={newSession !== "closed"}
         initialMode={newSession === "closed" ? "instance" : newSession}

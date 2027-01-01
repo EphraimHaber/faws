@@ -20,8 +20,7 @@ import { useSessions } from "~/stores/sessions";
  * Every open session, grouped the way the dock groups its tabs.
  *
  * An index rather than a second place to type: the terminal itself stays in
- * the dock, and Focus brings its tab forward and opens the dock over whatever
- * page this is. What this page adds is the whole list at once, with each
+ * the dock or on the SSH connections page, and Focus brings it forward there. What this page adds is the whole list at once, with each
  * session's environment and state written out, which a strip of tabs has no
  * room for - and, below it, everything a new one can be opened to.
  */
@@ -29,14 +28,8 @@ export function SessionsPage() {
   const sessions = useSessions((state) => state.sessions);
   const activeId = useSessions((state) => state.activeId);
   const dockOpen = useSessions((state) => state.dockOpen);
-  const setActive = useSessions((state) => state.setActive);
-  const toggleDock = useSessions((state) => state.toggleDock);
+  const reveal = useSessions((state) => state.reveal);
   const close = useSessions((state) => state.close);
-
-  const focus = (id: string) => {
-    setActive(id);
-    toggleDock(true);
-  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -79,7 +72,7 @@ export function SessionsPage() {
                             >
                               {describeStatus(session)}
                             </span>
-                            <Button size="xs" onClick={() => focus(session.id)}>
+                            <Button size="xs" onClick={() => reveal(session.id)}>
                               Focus
                             </Button>
                             <Button size="xs" variant="ghost" onClick={() => close(session.id)}>

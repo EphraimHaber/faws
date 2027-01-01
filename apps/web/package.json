@@ -19,6 +19,7 @@
     "@fontsource-variable/geist": "catalog:",
     "@fontsource-variable/jetbrains-mono": "catalog:",
     "@hookform/resolvers": "catalog:",
+    "@novnc/novnc": "catalog:",
     "@tanstack/hotkeys": "catalog:tanstack",
     "@tanstack/react-hotkeys": "catalog:tanstack",
     "@tanstack/react-query": "catalog:tanstack",
@@ -46,6 +47,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "catalog:build",
+    "@types/novnc__novnc": "catalog:",
     "@types/qrcode": "catalog:",
     "@types/react": "catalog:react",
     "@types/react-dom": "catalog:react",

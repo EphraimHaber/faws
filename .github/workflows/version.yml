@@ -6,8 +6,8 @@
 # Everything here acts as the release GitHub App rather than GITHUB_TOKEN.
 # Events made with GITHUB_TOKEN start no workflows, so with it the pull request
 # would get no CI and the tag no release. The App needs Contents and Pull
-# requests read & write on this repository; its ID is the RELEASE_APP_ID
-# variable and its private key the RELEASE_APP_PRIVATE_KEY secret.
+# requests read & write on this repository; its client ID, which is public, is
+# below and its private key is the RELEASE_APP_PRIVATE_KEY secret.
 name: Version
 
 on:
@@ -29,14 +29,14 @@ jobs:
     steps:
       - name: Act as the release App
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
+          client-id: Iv23liNACJD7uupqM0wE
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
       # The App's token is kept as the checkout's credentials, so the tag
       # release-tag.mjs pushes is the App's and starts the release workflow.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
@@ -49,11 +49,15 @@ jobs:
 
       - name: Open or update the version pull request, or tag a merged one
         id: changesets
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
-          version: pnpm version-packages
-          publish: node scripts/release-tag.mjs
-          title: Version packages
-          commit: Release the next version of faws
-        env:
-          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          # The action hands this to both scripts as GITHUB_TOKEN.
+          github-token: ${{ steps.app.outputs.token }}
+          version-script: pnpm version-packages
+          publish-script: node scripts/release-tag.mjs
+          pr-title: Version packages
+          commit-message: Release the next version of faws
+          push-with-git-cli: true
+          # release-tag.mjs pushes the tag, and release.yml makes the release.
+          push-git-tags: false
+          create-github-releases: false
