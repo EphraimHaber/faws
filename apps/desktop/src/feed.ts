@@ -92,12 +92,18 @@ export function readPolicy(path: string): FeedPolicy {
 
 /**
  * The file a person downloads by hand from a folder feed: the dmg where there
- * is one, since the zip beside it exists for the updater.
+ * is one, since the zip beside it exists for the updater. A file named for
+ * another processor is never it; with nothing else there, the folder is.
  */
 export function manualDownloadUrl(
   feedUrl: string,
   files: ReadonlyArray<{ readonly url: string }>,
+  arch: string,
 ): string {
-  const file = files.find((entry) => entry.url.endsWith(".dmg")) ?? files[0];
+  const fitting = files.filter((entry) => {
+    const named = /-(arm64|x64)\.[^/]+$/.exec(entry.url)?.[1];
+    return named === undefined || named === arch;
+  });
+  const file = fitting.find((entry) => entry.url.endsWith(".dmg")) ?? fitting[0];
   return file ? new URL(file.url, feedUrl).href : feedUrl;
 }

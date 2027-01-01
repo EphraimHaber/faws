@@ -94,7 +94,7 @@ function wire(): void {
       version: info.version,
       releaseNotes: notesOf(info.releaseNotes),
       releaseUrl: feed.url
-        ? manualDownloadUrl(feed.url, info.files)
+        ? manualDownloadUrl(feed.url, info.files, machineArch())
         : `${RELEASES}/tag/v${info.version}`,
     }),
   );
@@ -105,6 +105,11 @@ function wire(): void {
   autoUpdater.on("error", (error: Error) =>
     set({ state: "error", error: error.message, checkedAt: new Date().toISOString() }),
   );
+}
+
+/** The machine's own processor, also when this is the Intel app on an Apple Silicon Mac. */
+function machineArch(): string {
+  return app.runningUnderARM64Translation ? "arm64" : process.arch;
 }
 
 function notesOf(notes: unknown): string | null {
