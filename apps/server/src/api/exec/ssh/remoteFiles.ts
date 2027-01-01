@@ -39,7 +39,7 @@ export class RemoteFileExistsError extends DomainError {
   readonly status = "CONFLICT";
   readonly path: string;
   constructor(path: string) {
-    super(`${path} already exists — rename it or turn on overwrite, then drop again`);
+    super(`${path} already exists — remove or rename it, then drop again`);
     this.path = path;
   }
   protected override details() {

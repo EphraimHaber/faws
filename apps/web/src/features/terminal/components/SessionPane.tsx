@@ -5,8 +5,9 @@ import { Button } from "~/components/ui/button";
 import type { TerminalSession } from "~/lib/terminal/sessions-model";
 import { openKubeLogin } from "~/features/kube/loginDialogs";
 import { kubeContextOf, useSessions } from "~/stores/sessions";
-import { type DroppedFile, droppedFiles, takeDroppedEntries } from "~/lib/dropped-files";
-import { printProblem } from "~/lib/terminal/xterm";
+import { droppedFiles, takeDroppedEntries } from "~/lib/dropped-files";
+import { useDrops } from "~/features/terminal/useDrops";
+import { focusTerminal, printProblem } from "~/lib/terminal/xterm";
 import { FileDropBar } from "./FileDropBar";
 import { HostKeyPrompt } from "./HostKeyPrompt";
 import { TerminalSurface } from "./TerminalSurface";
@@ -25,6 +26,7 @@ import { TerminalSurface } from "./TerminalSurface";
 export function SessionPane({ session, shown }: { session: TerminalSession; shown: boolean }) {
   const retry = useSessions((state) => state.retry);
   const close = useSessions((state) => state.close);
+  const setActive = useSessions((state) => state.setActive);
   const answerPrompt = useSessions((state) => state.answerPrompt);
   const expiredContext =
     session.status === "errored" && session.error?.code === "KubeUnauthorized"
@@ -33,10 +35,7 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
 
   const acceptsFiles = session.kind === "ssh" && session.status === "ready";
   const [over, setOver] = React.useState(false);
-  // A second drop can come while the first is still copying.
-  const [drops, setDrops] = React.useState<
-    ReadonlyArray<{ readonly id: string; readonly files: ReadonlyArray<DroppedFile> }>
-  >([]);
+  const { drops, start } = useDrops(session.id);
 
   const dropHandlers: React.HTMLAttributes<HTMLDivElement> = {
     onDragOver: (event) => {
@@ -54,14 +53,16 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
       event.preventDefault();
       setOver(false);
       if (!acceptsFiles) return;
+      // Typing goes on in the terminal the files went to.
+      setActive(session.id);
+      focusTerminal(session.id);
       // Read during the event: the browser empties the list after it.
       const taken = takeDroppedEntries(event.dataTransfer);
       const names = taken.entries.map((entry) => entry.name).join(", ");
       droppedFiles(taken).then(
         (files) => {
-          if (files.length > 0) {
-            setDrops((before) => [...before, { id: crypto.randomUUID(), files }]);
-          } else printProblem(session.id, `${names}: there are no files in it to upload`);
+          if (files.length > 0) start(files);
+          else printProblem(session.id, `${names}: there are no files in it to upload`);
         },
         () => printProblem(session.id, `${names}: could not be read`),
       );
@@ -83,13 +84,8 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
         />
       ) : null}
 
-      {drops.map(({ id, files }) => (
-        <FileDropBar
-          key={id}
-          session={session}
-          files={files}
-          onDone={() => setDrops((before) => before.filter((drop) => drop.id !== id))}
-        />
+      {drops.map((drop) => (
+        <FileDropBar key={drop.id} drop={drop} />
       ))}
 
       {session.status === "connecting" && session.statusMessage ? (

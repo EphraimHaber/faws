@@ -23,7 +23,8 @@ export interface CopyProgress {
 }
 
 export interface CopyHandle {
-  readonly promise: Promise<void>;
+  /** The files whose names were taken on the machine, which were left alone. */
+  readonly promise: Promise<ReadonlyArray<DroppedFile>>;
   cancel(): void;
 }
 
@@ -39,6 +40,7 @@ export function copyToSession(input: {
   const requests = new Set<XMLHttpRequest>();
 
   const promise = (async () => {
+    const taken: DroppedFile[] = [];
     // A file that has gone or cannot be read fails in the browser, which the
     // server would take for a cancelled drop; so those are left out first.
     const files: DroppedFile[] = [];
@@ -103,6 +105,7 @@ export function copyToSession(input: {
         const { message, printed } = answerOf(xhr);
         if (xhr.status === 409 && !printed) stop(`${name || entry.path}: ${message}`);
         else if (!printed) input.onProblem(`${entry.path}: ${message}`);
+        else if (xhr.status === 409) taken.push(entry);
       }
       sent.set(entry, entry.file.size);
       done += 1;
@@ -119,6 +122,7 @@ export function copyToSession(input: {
         }
       }),
     );
+    return cancelled ? [] : taken;
   })();
 
   return {
