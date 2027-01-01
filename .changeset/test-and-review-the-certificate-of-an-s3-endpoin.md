@@ -2,4 +2,4 @@
 "@faws/desktop": patch
 ---
 
-Test and review the certificate of an S3 endpoint or other host given by IP address instead of failing
+Test an S3 endpoint given by IPv6 address instead of failing
