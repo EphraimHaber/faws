@@ -1,5 +1,11 @@
 # @faws/desktop
 
+## 0.5.1
+
+### Patch Changes
+
+- [#24](https://github.com/EphraimHaber/faws/pull/24) [`4373c33`](https://github.com/EphraimHaber/faws/commit/4373c3387ff9635e4718d84e204fd1537f8d4835) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Updating from your own server on an Intel Mac links to the Intel download instead of the Apple Silicon one
+
 ## 0.5.0
 
 ### Minor Changes
