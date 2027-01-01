@@ -1,8 +1,9 @@
 # Builds the app for every platform from a version tag and publishes it as a
 # GitHub release, which is where the in-app update check looks.
 #
-# Builds are unsigned: macOS users open the first download with right-click >
-# Open, and Windows SmartScreen asks once. The app never installs an update on
+# Builds are unsigned: macOS calls a browser download "damaged" until
+# `xattr -cr` clears its quarantine (the release notes say how), and Windows
+# SmartScreen asks once. The app never installs an update on
 # macOS by itself for the same reason; it points at the release instead.
 name: Release
 

@@ -44,7 +44,8 @@ mac:
   category: public.app-category.developer-tools
   # The zip is what the update check reads its metadata beside; the dmg is
   # what people download. Unsigned, so the arm64 build is ad-hoc signed by
-  # default and the first launch needs right-click > Open.
+  # default, and macOS calls a browser-downloaded copy "damaged" until its
+  # quarantine attribute is cleared with `xattr -cr`.
   # no arch here: an arch list would override --arm64/--x64, and native
   # modules must be built on a runner of the arch they ship for.
   target: [dmg, zip]

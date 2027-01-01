@@ -154,6 +154,14 @@ across a restart is lost, and the Settings page says which errno caused it.
 
 ## Installing and updating on-prem
 
+The macOS build is not signed or notarized yet, so macOS reports a copy
+downloaded with a browser as "damaged". Copy `faws.app` from the dmg into
+Applications and clear its quarantine attribute:
+
+```bash
+xattr -cr /Applications/faws.app
+```
+
 The Windows installer always installs for the current user only, into
 `%LOCALAPPDATA%\Programs\faws`, and never asks for administrator rights,
 neither to install nor to update.
