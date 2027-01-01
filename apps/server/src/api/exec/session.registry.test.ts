@@ -60,7 +60,7 @@ function farEnd() {
     resume: vi.fn(),
   } satisfies ExecDriver;
   let sink: ExecSink | undefined;
-  let connected: () => void = () => {};
+  let connected: (() => void) | undefined;
   let signal: AbortSignal | undefined;
   const factory: ExecDriverFactory = async (_auth, given, ctx) => {
     sink = given;
@@ -74,7 +74,7 @@ function farEnd() {
     driver,
     written,
     factory,
-    connected: () => connected(),
+    connected: () => connected?.(),
     print: (line: string) => sink?.data(Buffer.from(line)),
     aborted: () => signal?.aborted,
   };

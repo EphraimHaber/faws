@@ -22,6 +22,8 @@ export type ScreenState =
 export function useVmScreen(
   where: { readonly context: string; readonly namespace: string; readonly vm: string },
   ready: boolean,
+  /** Scaled to the room there is, rather than at its own size. */
+  fit: boolean,
 ) {
   const { context, namespace, vm } = where;
   const holder = React.useRef<HTMLDivElement>(null);
@@ -93,7 +95,14 @@ export function useVmScreen(
       socket.close();
       element.replaceChildren();
     };
+    // `attempt` is not read: a new one is what asks for another connection.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [context, namespace, vm, ready, attempt]);
+
+  const open = state.status === "open";
+  React.useEffect(() => {
+    if (open && client.current) client.current.scaleViewport = fit;
+  }, [fit, open]);
 
   const reconnect = React.useCallback(() => setAttempt((count) => count + 1), []);
   return { holder, client, state, reconnect };

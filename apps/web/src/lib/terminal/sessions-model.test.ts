@@ -261,17 +261,19 @@ describe("describeStatus", () => {
   });
 });
 
+const plain = (id: string) => ({
+  id,
+  kind: "ssh" as const,
+  title: id,
+  subtitle: id,
+  scope: "host",
+  recordingPath: null,
+  statusMessage: null,
+});
+
+const shape = (state: SessionsState) => state.tabs.map((tab) => panesOf(tab.layout));
+
 describe("split tabs", () => {
-  const plain = (id: string) => ({
-    id,
-    kind: "ssh" as const,
-    title: id,
-    subtitle: id,
-    scope: "host",
-    recordingPath: null,
-    statusMessage: null,
-  });
-  const shape = (state: SessionsState) => state.tabs.map((tab) => panesOf(tab.layout));
   /** `a` and `b` share the first tab, `c` has the second. */
   const split = addSession(
     addSession(addSession(EMPTY_SESSIONS, plain("a")), plain("c")),

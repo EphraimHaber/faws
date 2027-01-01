@@ -51,6 +51,7 @@ export function VmScreenPage() {
   const { holder, client, state, reconnect } = useVmScreen(
     { context, namespace, vm },
     ready && !stopped,
+    fit,
   );
   const open = state.status === "open" && !stopped;
 
@@ -58,11 +59,6 @@ export function VmScreenPage() {
   React.useEffect(() => {
     if (open) client.current?.focus();
   }, [client, open]);
-
-  React.useEffect(() => {
-    if (!open || !client.current) return;
-    client.current.scaleViewport = fit;
-  }, [client, fit, open]);
 
   const fullScreen = async () => {
     await frame.current?.requestFullscreen();

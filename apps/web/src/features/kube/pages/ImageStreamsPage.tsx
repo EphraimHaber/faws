@@ -159,7 +159,12 @@ export function ImageStreamsPage() {
           </PanelHeader>
           <ol className="flex flex-col divide-y divide-border/60 overflow-auto px-3.5">
             {open.history.map((revision, index) => (
-              <li key={`${revision.image}:${index}`} className="flex items-center gap-3 py-1.5">
+              <li
+                // A tag can go back to an image it had before.
+                // oxlint-disable-next-line react/no-array-index-key
+                key={`${revision.image}:${index}`}
+                className="flex items-center gap-3 py-1.5"
+              >
                 <span className="w-24 shrink-0 text-[11.5px] text-muted-foreground">
                   {relativeTime(revision.createdAt, now)}
                 </span>

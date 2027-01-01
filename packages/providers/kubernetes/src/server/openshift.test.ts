@@ -289,39 +289,41 @@ describe("a machine's screen", () => {
   });
 });
 
-describe("SSH keys on a machine that already exists", () => {
-  const key = (letter: string) =>
-    `ssh-ed25519 ${Buffer.concat([
-      Buffer.from([0, 0, 0, 11]),
-      Buffer.from("ssh-ed25519"),
-      Buffer.from([0, 0, 0, 32]),
-      Buffer.alloc(32, letter),
-    ]).toString("base64")} ${letter}@example`;
-  const mine = key("m");
+const key = (letter: string) =>
+  `ssh-ed25519 ${Buffer.concat([
+    Buffer.from([0, 0, 0, 11]),
+    Buffer.from("ssh-ed25519"),
+    Buffer.from([0, 0, 0, 32]),
+    Buffer.alloc(32, letter),
+  ]).toString("base64")} ${letter}@example`;
 
-  /** The machine's objects, for arranging and reading back. */
-  function objects(fake: FakeOpenShift) {
-    const all = fake.workspace!.objects;
-    const named = (plural: string, name: string) =>
-      all.get(plural)?.find((item) => item.metadata.name === name);
-    const keys = (secret: string) =>
-      Object.values(named("secrets", secret)?.["data"] ?? {}).map((value) =>
-        Buffer.from(String(value), "base64").toString().trim(),
-      );
-    const holdSecret = (name: string, value: string) =>
-      all.get("secrets")!.push({
-        kind: "Secret",
-        metadata: { name },
-        data: { key: Buffer.from(value).toString("base64") },
-      });
-    return { named, keys, holdSecret };
-  }
-  const agent = (secretName: string, users: string[]) => ({
-    sshPublicKey: {
-      source: { secret: { secretName } },
-      propagationMethod: { qemuGuestAgent: { users } },
-    },
-  });
+/** The machine's objects, for arranging and reading back. */
+function objects(fake: FakeOpenShift) {
+  const all = fake.workspace!.objects;
+  const named = (plural: string, name: string) =>
+    all.get(plural)?.find((item) => item.metadata.name === name);
+  const keys = (secret: string) =>
+    Object.values(named("secrets", secret)?.["data"] ?? {}).map((value) =>
+      Buffer.from(String(value), "base64").toString().trim(),
+    );
+  const holdSecret = (name: string, value: string) =>
+    all.get("secrets")!.push({
+      kind: "Secret",
+      metadata: { name },
+      data: { key: Buffer.from(value).toString("base64") },
+    });
+  return { named, keys, holdSecret };
+}
+
+const agent = (secretName: string, users: string[]) => ({
+  sshPublicKey: {
+    source: { secret: { secretName } },
+    propagationMethod: { qemuGuestAgent: { users } },
+  },
+});
+
+describe("SSH keys on a machine that already exists", () => {
+  const mine = key("m");
 
   it("gives one without any key the first, for its next restart", async () => {
     const { scope, fake } = await open();

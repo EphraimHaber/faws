@@ -195,6 +195,8 @@ function BuildPanel({
   const text = log.data?.text ?? "";
   React.useLayoutEffect(() => {
     if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    // `text` is not read: more of it is what moves the end.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [text]);
 
   return (

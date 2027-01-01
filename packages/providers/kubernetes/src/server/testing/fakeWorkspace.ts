@@ -36,15 +36,16 @@ export function groupList(): unknown {
   });
 }
 
+const named = (name: string, kind: string, namespaced: boolean) => ({
+  name,
+  singularName: kind.toLowerCase(),
+  namespaced,
+  kind,
+  verbs: ["get", "list", "patch", "create", "update"],
+});
+
 /** `/apis/<group>/v1`, which kubectl reads before it touches anything in the group. */
 export function resourceList(group: string): unknown {
-  const named = (name: string, kind: string, namespaced: boolean) => ({
-    name,
-    singularName: kind.toLowerCase(),
-    namespaced,
-    kind,
-    verbs: ["get", "list", "patch", "create", "update"],
-  });
   const resources =
     group === "project.openshift.io"
       ? [named("projects", "Project", false)]
@@ -291,7 +292,7 @@ export class FakeWorkspace {
           apiVersion,
           kind: `${KINDS[plural]}List`,
           metadata: {},
-          items: items.map((item) => ({ apiVersion, ...item })),
+          items: items.map((item) => Object.assign({ apiVersion }, item)),
         },
       };
     }

@@ -381,7 +381,7 @@ export function publishMetadata(
     deps: dependenciesOf(manifest).map((dep) => {
       const from = dep.registry === null ? CRATES_IO : plainIndex(dep.registry);
       const local = from === here || (from === CRATES_IO && to.holdsCratesIo);
-      return { ...dep, registry: local ? null : (dep.registry ?? CRATES_IO) };
+      return Object.assign({}, dep, { registry: local ? null : (dep.registry ?? CRATES_IO) });
     }),
     features: table(manifest["features"]),
     authors: list(about["authors"]),

@@ -15,6 +15,9 @@ import {
   settingsSchema,
 } from "./settings.ts";
 
+const feedUrl = (value: unknown) =>
+  settingsSchema.parse({ updates: { feedUrl: value } }).updates.feedUrl;
+
 function entry(arn: string, at: string): SilenceEntry {
   return { arn, label: arn, context: "", at };
 }
@@ -109,8 +112,6 @@ describe("settingsSchema", () => {
   });
 
   it("updates from GitHub unless an http(s) folder is named", () => {
-    const feedUrl = (value: unknown) =>
-      settingsSchema.parse({ updates: { feedUrl: value } }).updates.feedUrl;
     expect(feedUrl(" https://nexus.corp/repository/faws/ ")).toBe(
       "https://nexus.corp/repository/faws/",
     );

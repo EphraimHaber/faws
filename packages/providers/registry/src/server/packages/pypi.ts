@@ -28,11 +28,11 @@ const SIMPLE =
 interface SimpleFile {
   readonly filename: string;
   readonly url: string;
-  readonly hashes?: Record<string, string>;
+  hashes?: Record<string, string>;
   readonly "requires-python"?: string | null;
   readonly size?: number | null;
   readonly "upload-time"?: string | null;
-  readonly yanked?: boolean | string;
+  yanked?: boolean | string;
   readonly "core-metadata"?: unknown;
 }
 
@@ -222,16 +222,17 @@ export class PypiClient implements PackageClient {
       const [url = "", fragment = ""] = anchor.href.split("#");
       const [kind, digest] = fragment.split("=");
       const yanked = anchor.attributes.get("data-yanked");
-      return {
+      const file: SimpleFile = {
         filename: anchor.text,
         url,
-        ...(kind && digest ? { hashes: { [kind]: digest } } : {}),
         "requires-python": anchor.attributes.get("data-requires-python") ?? null,
-        ...(yanked === undefined ? {} : { yanked: yanked || true }),
         "core-metadata":
           anchor.attributes.has("data-core-metadata") ||
           anchor.attributes.has("data-dist-info-metadata"),
       };
+      if (kind && digest) file.hashes = { [kind]: digest };
+      if (yanked !== undefined) file.yanked = yanked || true;
+      return file;
     });
   }
 
@@ -357,13 +358,14 @@ function uploadForm(
   return form;
 }
 
+const quoted = (value: string) => value.replace(/["\r\n\\]/g, "_");
+
 function multipart(
   boundary: string,
   form: ReadonlyArray<[string, string]>,
   fileName: string,
   content: Buffer,
 ): Buffer {
-  const quoted = (value: string) => value.replace(/["\r\n\\]/g, "_");
   return Buffer.concat([
     ...form.map(([name, value]) =>
       Buffer.from(

@@ -83,11 +83,10 @@ export function PublishPage() {
         fitting.find((entry) => entry.id === chosen) ??
         // With several to choose from, one of them may well be the public one.
         (fitting.length === 1 ? fitting[0]! : null);
-      return {
-        ...item,
+      return Object.assign({}, item, {
         registry,
         publish: latest.get(`${item.id}|${registry?.id ?? ""}`) ?? null,
-      };
+      });
     });
   }, [staged.data, publishes.data, registries, draft]);
 

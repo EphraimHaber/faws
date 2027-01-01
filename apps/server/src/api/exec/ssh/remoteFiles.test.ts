@@ -86,6 +86,14 @@ describe("remotePath", () => {
   });
 });
 
+const cutOff = () =>
+  Readable.from(
+    (async function* () {
+      yield "half";
+      throw new Error("aborted");
+    })(),
+  );
+
 describe("sftpRemoteFiles", () => {
   it("creates the folders a file needs and writes it", async () => {
     const { sftp, dirs, files } = fakeSftp();
@@ -112,13 +120,6 @@ describe("sftpRemoteFiles", () => {
     const { sftp, files } = fakeSftp();
     files.set("/home/ops/a.txt", "old");
     const remote = sftpRemoteFiles(sftp);
-    const cutOff = () =>
-      Readable.from(
-        (async function* () {
-          yield "half";
-          throw new Error("aborted");
-        })(),
-      );
     await expect(remote.put("/home/ops/new.txt", cutOff(), { overwrite: false })).rejects.toThrow(
       "aborted",
     );

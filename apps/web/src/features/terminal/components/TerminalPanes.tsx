@@ -120,6 +120,11 @@ const HALVES: Record<Side, string> = {
   bottom: "inset-x-0 bottom-0 h-1/2",
 };
 
+const sideOf = (event: React.DragEvent<HTMLElement>) => {
+  const box = event.currentTarget.getBoundingClientRect();
+  return sideAt(event.clientX - box.left, event.clientY - box.top, box.width, box.height);
+};
+
 function PaneFrame({
   session,
   rect,
@@ -140,10 +145,6 @@ function PaneFrame({
   const close = useSessions((state) => state.close);
   const [drop, setDrop] = React.useState<Side | null>(null);
 
-  const sideOf = (event: React.DragEvent<HTMLElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    return sideAt(event.clientX - box.left, event.clientY - box.top, box.width, box.height);
-  };
   const button =
     "grid size-5 cursor-pointer place-items-center rounded-sm hover:bg-muted hover:text-foreground";
 

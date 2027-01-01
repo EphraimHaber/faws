@@ -69,10 +69,11 @@ describe("where an image goes", () => {
   });
 });
 
+const host = (value: string) =>
+  registryConnectionInputSchema.safeParse({ name: "Quay", host: value }).data?.host;
+
 describe("a saved registry", () => {
   it("takes the host out of an address, and refuses a path", () => {
-    const host = (value: string) =>
-      registryConnectionInputSchema.safeParse({ name: "Quay", host: value }).data?.host;
     expect(host("https://quay.example.com/")).toBe("quay.example.com");
     expect(host("localhost:5000")).toBe("localhost:5000");
     expect(host("quay.io/org")).toBeUndefined();

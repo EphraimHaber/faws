@@ -283,11 +283,14 @@ describe("PyPI's simple pages", () => {
   });
 
   it("finds where to upload", () => {
-    const at = (url: string, uploadUrl = "") => uploadAddress({ url, uploadUrl });
-    expect(at("https://pypi.org/simple/")).toBe("https://upload.pypi.org/legacy/");
-    expect(at("https://x.example/simple/", "https://up.example/")).toBe("https://up.example/");
+    expect(uploadsTo("https://pypi.org/simple/")).toBe("https://upload.pypi.org/legacy/");
+    expect(uploadsTo("https://x.example/simple/", "https://up.example/")).toBe(
+      "https://up.example/",
+    );
   });
 });
+
+const uploadsTo = (url: string, uploadUrl = "") => uploadAddress({ url, uploadUrl });
 
 describe("versions", () => {
   it("puts them in order, prereleases before their release", () => {

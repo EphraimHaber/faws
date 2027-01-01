@@ -148,10 +148,8 @@ export function ociArchive(
       config,
       layers: [layer],
     };
-    return {
-      ...blob(Buffer.from(JSON.stringify(manifest)), manifest.mediaType, keep),
-      platform: { os, architecture },
-    };
+    const entry = blob(Buffer.from(JSON.stringify(manifest)), manifest.mediaType, keep);
+    return Object.assign(entry, { platform: { os, architecture } });
   });
   const index = { schemaVersion: 2, mediaType: `${type}.index.v1+json`, manifests };
   const root = {

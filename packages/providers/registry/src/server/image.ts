@@ -304,7 +304,7 @@ async function loadIndex(
   return {
     manifest,
     blobs: new Map(kept.flatMap(({ node }) => [...node.blobs])),
-    children: kept.flatMap(({ node }) => [...node.children, node.manifest]),
+    children: kept.flatMap(({ node }) => node.children.concat(node.manifest)),
     platforms: images.flatMap(({ node, entry }) =>
       node.platforms.length > 0 ? node.platforms : [platformName(entry.platform)].filter(Boolean),
     ),

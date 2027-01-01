@@ -393,6 +393,8 @@ function Platform({ image }: { image: RegistryPlatformImage }) {
         <ol className="flex flex-col divide-y divide-border/60">
           {image.layers.map((layer, index) => (
             <li
+              // An image can hold the same layer twice, such as an empty one.
+              // oxlint-disable-next-line react/no-array-index-key
               key={`${layer.digest}:${index}`}
               className="flex gap-4 py-1.5 font-mono text-[11px]"
             >
