@@ -162,7 +162,8 @@ function update(
 const ALLOWED: Record<SessionStatus, ReadonlyArray<SessionStatus>> = {
   connecting: ["awaiting-prompt", "ready", "exited", "errored"],
   "awaiting-prompt": ["connecting", "ready", "exited", "errored"],
-  ready: ["awaiting-prompt", "exited", "errored"],
+  // Back to connecting when the socket drops: the shell is still there to return to.
+  ready: ["connecting", "awaiting-prompt", "exited", "errored"],
   exited: [],
   errored: [],
 };

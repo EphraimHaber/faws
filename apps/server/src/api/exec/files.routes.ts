@@ -4,6 +4,9 @@
  * One request per file, its bytes streamed straight into an SFTP write on the
  * session's own connection: nothing is buffered here, and a folder is the
  * renderer's walk sent as its files' relative paths.
+ *
+ * How it goes is written into the terminal (see dropReport). The reply says
+ * whether that happened, so the client speaks up only when nobody else did.
  */
 import type { Readable } from "node:stream";
 
@@ -13,7 +16,8 @@ import { z } from "zod";
 
 import { createLogger } from "../../shared/logger.ts";
 import { toTrpcError } from "../../trpc/index.ts";
-import { remotePath } from "./ssh/remoteFiles.ts";
+import { DropReport } from "./dropReport.ts";
+import { remoteFolder, remotePath } from "./ssh/remoteFiles.ts";
 import { sessionFiles } from "./session.registry.ts";
 
 const log = createLogger("exec-files");
@@ -32,7 +36,41 @@ const uploadQuery = z.object({
     .max(4096)
     .refine((value) => !value.includes("\0")),
   overwrite: z.enum(["0", "1"]).default("0"),
+  /** The same for every file of one drop, with how many of them there are. */
+  drop: z.string().min(1).max(200),
+  files: z.coerce.number().int().positive(),
+  /** What was dropped, when it was one thing; a folder ends in a slash. */
+  name: z.string().max(4096).default(""),
 });
+
+/**
+ * How long a drop may go without a file before it is taken to have stopped. The
+ * renderer sends the next one at once, and a cancel or a closed window that
+ * falls between two small files has no request open to show it.
+ */
+const QUIET_MS = 3000;
+
+interface OpenDrop {
+  readonly report: DropReport;
+  inFlight: number;
+  quiet: NodeJS.Timeout | undefined;
+}
+
+/** Drops that have files still to come, by session and drop. */
+const drops = new Map<string, OpenDrop>();
+
+/** One of a drop's files is through: ends the drop, or waits for the next. */
+function settle(key: string, drop: OpenDrop): void {
+  drop.inFlight -= 1;
+  if (drop.report.done) drops.delete(key);
+  else if (drop.inFlight === 0) {
+    drop.quiet = setTimeout(() => {
+      drop.report.cutOff();
+      drops.delete(key);
+    }, QUIET_MS);
+    drop.quiet.unref();
+  }
+}
 
 function statusOf(code: string): number {
   switch (code) {
@@ -60,33 +98,71 @@ export async function execFilesRoutes(server: FastifyInstance): Promise<void> {
     if (!parsed.success) {
       return reply.status(400).send({ error: "BadRequest", message: parsed.error.message });
     }
-    const { session, dest, path, overwrite } = parsed.data;
+    const { session, dest, path, overwrite, drop, files, name } = parsed.data;
     const body = request.body as Readable;
+    const key = `${session} ${drop}`;
+    let current: OpenDrop | undefined;
+    let target = path;
+    /** The client cancelled or went away, so nothing more of this drop is coming. */
+    const gone = () => request.raw.socket.destroyed;
 
     try {
+      const open = await sessionFiles(session);
+      if (!open) {
+        body.resume();
+        return reply.status(409).send({
+          error: "CONFLICT",
+          message: "the session has ended",
+          printed: false,
+        });
+      }
+      const home = await open.files.home();
+      target = remotePath(home, dest, path);
+      current = drops.get(key);
+      if (!current) {
+        const folder = name.endsWith("/");
+        const only = name.replace(/\/$/, "");
+        const report = new DropReport(
+          {
+            name: only || null,
+            folder,
+            files,
+            target: only ? remotePath(home, dest, only) : remoteFolder(home, dest),
+          },
+          open.print,
+        );
+        current = { report, inFlight: 0, quiet: undefined };
+        drops.set(key, current);
+      }
+      current.inFlight += 1;
+      clearTimeout(current.quiet);
+
       // Writing onto a machine is a write; replacing a file there is the
       // second switch, as overwriting an object is.
       if (overwrite === "1") assertDestructive("ssh:overwrite");
       else assertMutable("ssh:upload");
 
-      const open = await sessionFiles(session);
-      if (!open) {
-        body.resume();
-        return reply.status(404).send({
-          error: "NOT_FOUND",
-          message: "That terminal is not an open SSH connection.",
-        });
-      }
-      const target = remotePath(await open.files.home(), dest, path);
       await open.files.put(target, body, { overwrite: overwrite === "1" });
+      current.report.succeed();
+      // All of a small file can be here before its drop is cancelled.
+      if (gone()) current.report.cutOff();
       log.info({ host: open.target, path: target }, "file copied to ssh host");
-      return reply.send({ path: target });
+      return await reply.send({ path: target });
     } catch (err) {
-      body.resume();
       const mapped = toTrpcError(err);
+      if (gone()) {
+        current?.report.cutOff();
+        return reply;
+      }
+      body.resume();
+      current?.report.fail(
+        mapped.message.includes(target) ? mapped.message : `${target}: ${mapped.message}`,
+      );
       return reply
         .status(statusOf(mapped.code))
-        .send({ error: mapped.code, message: mapped.message });
+        .send({ error: mapped.code, message: mapped.message, printed: current !== undefined });
+    } finally {
+      if (current) settle(key, current);
     }
   });
 }

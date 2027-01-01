@@ -31,6 +31,7 @@ import {
   translateSshError,
   type Hop,
 } from "../ssh/connect.ts";
+import { shellFolder } from "../ssh/shellFolder.ts";
 import { sftpRemoteFiles } from "../ssh/remoteFiles.ts";
 
 /** The transports the host reaches by itself. */
@@ -162,17 +163,22 @@ export const sshDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
     let files: Promise<RemoteFiles> | null = null;
     channel.on("data", (chunk: Buffer) => sink.data(new Uint8Array(chunk)));
     channel.stderr?.on("data", (chunk: Buffer) => sink.data(new Uint8Array(chunk)));
-    channel.on("close", () => {
+    // The exit status can overtake the last of the output, so the end is the
+    // channel closing, which waits for that; the status only says how it went.
+    let exited: { readonly code: number | null } | null = null;
+    const end = () => {
       if (closing) return;
       closing = true;
-      sink.exit(null, "the connection closed");
+      if (exited) sink.exit(exited.code, null);
+      else sink.exit(null, "the connection closed");
       void unwind();
-    });
+    };
+    channel.on("close", end);
     channel.on("exit", (code: number | null) => {
-      if (closing) return;
-      closing = true;
-      sink.exit(code, null);
+      exited = { code };
     });
+    // Losing the whole connection closes its channels without always saying so.
+    hop.client.on("close", end);
 
     const driver: ExecDriver = {
       write(chunk) {
@@ -194,6 +200,15 @@ export const sshDriverFactory: ExecDriverFactory = async (auth, sink, ctx) => {
           files = null;
         });
         return files;
+      },
+      folder: () => shellFolder(hop.client),
+      pause() {
+        channel.pause();
+        channel.stderr?.pause();
+      },
+      resume() {
+        channel.resume();
+        channel.stderr?.resume();
       },
       async close(reason) {
         if (closing) return;

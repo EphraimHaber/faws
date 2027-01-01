@@ -77,7 +77,16 @@ export interface SocketData {
 export type { ExecHandshakeAuth } from "@faws/contracts";
 
 export interface ExecServerToClientEvents {
-  "exec:ready": (payload: { sessionId: string; resumed: boolean }) => void;
+  /**
+   * The shell is there. Picking one back up carries its recent output, which
+   * stands in for everything the terminal showed before: in one message, so it
+   * can be told apart from output that is new.
+   */
+  "exec:ready": (payload: {
+    sessionId: string;
+    resumed: boolean;
+    replay: Uint8Array | null;
+  }) => void;
   /**
    * Terminal output, as bytes.
    *
@@ -103,6 +112,8 @@ export interface ExecServerToClientEvents {
 export interface ExecClientToServerEvents {
   "exec:input": (payload: { chunk: Uint8Array }) => void;
   "exec:resize": (payload: { cols: number; rows: number }) => void;
+  /** How much output the terminal has drawn since it last said so. */
+  "exec:ack": (payload: { bytes: number }) => void;
   "exec:close": () => void;
   "exec:prompt:response": (payload: ExecPromptResponse) => void;
 }

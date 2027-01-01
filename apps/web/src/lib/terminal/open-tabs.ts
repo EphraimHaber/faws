@@ -31,7 +31,7 @@ export const openTabSchema = z.array(
 
 export type RememberedTab = z.infer<typeof openTabSchema>[number];
 
-/** Parses what `localStorage` held, or answers with nothing remembered. */
+/** Parses what the window's storage held, or answers with nothing remembered. */
 export const storedOpenTabs = z
   .string()
   .transform((raw) => openTabSchema.parse(JSON.parse(raw)))

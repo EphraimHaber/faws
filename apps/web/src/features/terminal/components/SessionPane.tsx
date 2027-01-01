@@ -6,6 +6,7 @@ import type { TerminalSession } from "~/lib/terminal/sessions-model";
 import { openKubeLogin } from "~/features/kube/loginDialogs";
 import { kubeContextOf, useSessions } from "~/stores/sessions";
 import { type DroppedFile, droppedFiles, takeDroppedEntries } from "~/lib/dropped-files";
+import { printProblem } from "~/lib/terminal/xterm";
 import { FileDropBar } from "./FileDropBar";
 import { HostKeyPrompt } from "./HostKeyPrompt";
 import { TerminalSurface } from "./TerminalSurface";
@@ -32,32 +33,40 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
 
   const acceptsFiles = session.kind === "ssh" && session.status === "ready";
   const [over, setOver] = React.useState(false);
-  const [dropped, setDropped] = React.useState<ReadonlyArray<DroppedFile> | null>(null);
+  // A second drop can come while the first is still copying.
+  const [drops, setDrops] = React.useState<
+    ReadonlyArray<{ readonly id: string; readonly files: ReadonlyArray<DroppedFile> }>
+  >([]);
 
-  const dropHandlers: React.HTMLAttributes<HTMLDivElement> = acceptsFiles
-    ? {
-        onDragOver: (event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          event.dataTransfer.dropEffect = "copy";
-          setOver(true);
+  const dropHandlers: React.HTMLAttributes<HTMLDivElement> = {
+    onDragOver: (event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = acceptsFiles ? "copy" : "none";
+      setOver(true);
+    },
+    onDragLeave: (event) => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setOver(false);
+    },
+    onDrop: (event) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setOver(false);
+      if (!acceptsFiles) return;
+      // Read during the event: the browser empties the list after it.
+      const taken = takeDroppedEntries(event.dataTransfer);
+      const names = taken.entries.map((entry) => entry.name).join(", ");
+      droppedFiles(taken).then(
+        (files) => {
+          if (files.length > 0) {
+            setDrops((before) => [...before, { id: crypto.randomUUID(), files }]);
+          } else printProblem(session.id, `${names}: there are no files in it to upload`);
         },
-        onDragLeave: (event) => {
-          if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-          setOver(false);
-        },
-        onDrop: (event) => {
-          if (!event.dataTransfer.types.includes("Files")) return;
-          event.preventDefault();
-          setOver(false);
-          // Read during the event: the browser empties the list after it.
-          const taken = takeDroppedEntries(event.dataTransfer);
-          void droppedFiles(taken).then((files) => {
-            if (files.length > 0) setDropped(files);
-          });
-        },
-      }
-    : {};
+        () => printProblem(session.id, `${names}: could not be read`),
+      );
+    },
+  };
 
   return (
     <div {...dropHandlers} className="flex min-h-0 flex-1 flex-col">
@@ -74,9 +83,14 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
         />
       ) : null}
 
-      {dropped ? (
-        <FileDropBar session={session} files={dropped} onDone={() => setDropped(null)} />
-      ) : null}
+      {drops.map(({ id, files }) => (
+        <FileDropBar
+          key={id}
+          session={session}
+          files={files}
+          onDone={() => setDrops((before) => before.filter((drop) => drop.id !== id))}
+        />
+      ))}
 
       {session.status === "connecting" && session.statusMessage ? (
         <div className="shrink-0 border-b border-border/60 px-3 py-1 font-mono text-[11px] text-muted-foreground">
@@ -88,7 +102,15 @@ export function SessionPane({ session, shown }: { session: TerminalSession; show
         <TerminalSurface sessionId={session.id} shown={shown} />
         {over ? (
           <div className="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded-sm border-2 border-dashed border-primary/70 bg-background/60 text-[12px]">
-            <Upload className="mr-1.5 size-3.5" /> Copy to {session.title}
+            {acceptsFiles ? (
+              <>
+                <Upload className="mr-1.5 size-3.5" /> Copy to {session.title}
+              </>
+            ) : session.kind === "ssh" ? (
+              "This session is not connected"
+            ) : (
+              "Files can be dropped onto SSH sessions only"
+            )}
           </div>
         ) : null}
       </div>

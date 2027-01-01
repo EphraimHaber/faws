@@ -45,7 +45,11 @@ export function TerminalHost() {
   // here on purpose: every way a pane's box can change is seen by the
   // ResizeObserver that mountTerminal installs.
   React.useEffect(() => {
-    if (activeId) focusTerminal(activeId);
+    if (!activeId) return;
+    // Something else in its pane may be what made it active: the question a
+    // drop asks, whose Enter must not end up in the shell.
+    const pane = document.activeElement?.closest<HTMLElement>("[data-pane]");
+    if (pane?.dataset["pane"] !== activeId) focusTerminal(activeId);
   }, [activeId]);
 
   // A live session is a remote process; leaving without a word would kill it.

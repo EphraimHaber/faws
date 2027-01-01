@@ -24,6 +24,15 @@ export interface ExecDriver {
    * connection, so a drop reaches the machine without a second login.
    */
   files?(): Promise<RemoteFiles>;
+  /** The folder the shell is in right now, or null when that cannot be told. */
+  folder?(): Promise<string | null>;
+  /**
+   * Stops and restarts reading the far end, for a client that is behind. What
+   * is not read stays where it was printed, which is what slows a runaway
+   * command down instead of filling memory here.
+   */
+  pause?(): void;
+  resume?(): void;
 }
 
 /** Writing files on the machine a session is connected to. */
@@ -31,7 +40,8 @@ export interface RemoteFiles {
   /** The login's home directory, absolute: what `~` and a relative path start from. */
   home(): Promise<string>;
   /**
-   * Writes one file at an absolute path, creating the folders above it.
+   * Writes one file at an absolute path, creating the folders above it. The
+   * name appears only once every byte is there.
    * Refuses a file that already exists unless `overwrite` is set.
    */
   put(path: string, body: Readable, options: { overwrite: boolean }): Promise<void>;

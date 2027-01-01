@@ -150,6 +150,7 @@ function PaneFrame({
   return (
     <section
       aria-label={`${session.title} terminal`}
+      data-pane={session.id}
       aria-hidden={!shown}
       style={{
         left: `${rect.x}%`,

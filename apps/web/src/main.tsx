@@ -15,6 +15,16 @@ import "./index.css";
 // the request wants to be in flight while React is still building the tree.
 initSettings();
 
+// A file dropped where nothing takes it would otherwise be opened in place of
+// the app, and every open terminal would go with it.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (event) => {
+    if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "none";
+  });
+}
+
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("missing #root element");
 

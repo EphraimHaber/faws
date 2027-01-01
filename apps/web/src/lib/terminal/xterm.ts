@@ -31,6 +31,10 @@ export interface TerminalRuntime {
   host: HTMLElement | null;
   observer: ResizeObserver | null;
   frame: number | null;
+  /** Replays still being drawn; see `replayIntoTerminal`. */
+  replaying: number;
+  /** Looks again at whether the host can be drawn in. */
+  measure: (() => void) | null;
 }
 
 const runtimes = new Map<string, TerminalRuntime>();
@@ -76,7 +80,9 @@ export function createTerminal(sessionId: string, options: CreateOptions): Termi
   // document listener the app's hotkeys are registered on.
   term.attachCustomKeyEventHandler((event) => !isAppChord(event, platform));
 
-  term.onData((data) => options.onData(encoder.encode(data)));
+  term.onData((data) => {
+    if (runtime.replaying === 0) options.onData(encoder.encode(data));
+  });
   // Mouse reports and bracketed paste arrive here rather than through onData;
   // without this htop's mouse does nothing.
   term.onBinary((data) => {
@@ -94,6 +100,8 @@ export function createTerminal(sessionId: string, options: CreateOptions): Termi
     host: null,
     observer: null,
     frame: null,
+    replaying: 0,
+    measure: null,
   };
   runtimes.set(sessionId, runtime);
 
@@ -103,6 +111,25 @@ export function createTerminal(sessionId: string, options: CreateOptions): Termi
 
 export function getTerminal(sessionId: string): TerminalRuntime | undefined {
   return runtimes.get(sessionId);
+}
+
+let fontReady = false;
+
+/**
+ * Loads the terminal's font before anything is measured with it.
+ *
+ * A web font is fetched when text first uses it, which here would be just
+ * after xterm had measured its cells with the fallback and kept the answer.
+ */
+function loadFont(): void {
+  if (fontReady) return;
+  const family = terminalFontFamily();
+  void Promise.allSettled(
+    ["12.5px", "bold 12.5px"].map((font) => document.fonts.load(`${font} ${family}`)),
+  ).then(() => {
+    fontReady = true;
+    for (const runtime of runtimes.values()) runtime.measure?.();
+  });
 }
 
 /**
@@ -128,8 +155,8 @@ export function mountTerminal(
   runtime.host = host;
 
   let shown = false;
-  const observer = new ResizeObserver(() => {
-    const visible = host.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
+  const measure = () => {
+    const visible = fontReady && host.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
     if (visible && !runtime.term.element) {
       runtime.term.open(host);
       // Real DOM focus, not a click handler: that is the only thing that stays
@@ -150,7 +177,10 @@ export function mountTerminal(
       runtime.frame = null;
       safeFit(sessionId);
     });
-  });
+  };
+  const observer = new ResizeObserver(measure);
+  runtime.measure = measure;
+  loadFont();
   observer.observe(host);
   runtime.observer = observer;
 }
@@ -214,8 +244,34 @@ function accelerate(runtime: TerminalRuntime): void {
   }
 }
 
-export function writeToTerminal(sessionId: string, chunk: Uint8Array): void {
-  runtimes.get(sessionId)?.term.write(chunk);
+/** `onDrawn` is called once xterm has worked through the chunk. */
+export function writeToTerminal(sessionId: string, chunk: Uint8Array, onDrawn?: () => void): void {
+  runtimes.get(sessionId)?.term.write(chunk, onDrawn);
+}
+
+/** Says something in red that the far end did not, in the form the server's own lines have. */
+export function printProblem(sessionId: string, message: string): void {
+  const text = message.replace(/[\p{Cc}\p{Cf}]/gu, "?");
+  runtimes.get(sessionId)?.term.write(`\r\n\x1b[31m✗ ${text}\x1b[0m\r\n`);
+}
+
+/**
+ * Starts the terminal over from output that was already printed once.
+ *
+ * The reset is written rather than called: `term.reset()` acts at once while
+ * writes queue, so it would miss output still waiting to be drawn. And old
+ * output can hold questions to the terminal (what are you, where is the
+ * cursor) that xterm answers again as it reads them, which would now be typed
+ * into whatever is running, so nothing it says is sent until this is drawn.
+ */
+export function replayIntoTerminal(sessionId: string, replay: Uint8Array): void {
+  const runtime = runtimes.get(sessionId);
+  if (!runtime) return;
+  runtime.replaying += 1;
+  runtime.term.write("\x1bc");
+  runtime.term.write(replay, () => {
+    runtime.replaying -= 1;
+  });
 }
 
 export function focusTerminal(sessionId: string): void {

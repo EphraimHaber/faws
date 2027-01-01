@@ -27,6 +27,7 @@ import { createLogger } from "../../shared/logger.ts";
 import type { ExecNamespace } from "../../shared/socket-io.ts";
 import { isExecSessionError } from "./errors.ts";
 import {
+  acknowledge,
   answerSessionPrompt,
   attachSession,
   closeSession,
@@ -154,12 +155,15 @@ export function attachExecNamespace(namespace: ExecNamespace): void {
         log.warn({ socketId: socket.id }, "dropped non-binary exec:input");
         return;
       }
-      writeToSession(auth.sessionId, bytes);
+      writeToSession(auth.sessionId, client, bytes);
     });
-    socket.on("exec:resize", ({ cols, rows }) => resizeSession(auth.sessionId, cols, rows));
+    socket.on("exec:resize", ({ cols, rows }) => resizeSession(auth.sessionId, client, cols, rows));
+    socket.on("exec:ack", ({ bytes }) => {
+      if (Number.isFinite(bytes) && bytes > 0) acknowledge(auth.sessionId, client, bytes);
+    });
     socket.on("exec:prompt:response", (payload) => {
       const parsed = execPromptResponseSchema.safeParse(payload);
-      if (parsed.success) answerSessionPrompt(auth.sessionId, parsed.data);
+      if (parsed.success) answerSessionPrompt(auth.sessionId, client, parsed.data);
     });
     socket.on("exec:close", () => {
       void closeSession(auth.sessionId, "closed by client");
@@ -167,10 +171,10 @@ export function attachExecNamespace(namespace: ExecNamespace): void {
     });
     // A dropped socket detaches rather than closes: the grace window is what
     // makes a flaky network survivable instead of fatal to a running shell.
-    socket.on("disconnect", (reason) => detachSession(auth.sessionId, reason));
+    socket.on("disconnect", (reason) => detachSession(auth.sessionId, client, reason));
 
     void attachSession(auth, client, factory)
-      .then(({ resumed }) => socket.emit("exec:ready", { sessionId: auth.sessionId, resumed }))
+      .then((result) => socket.emit("exec:ready", { sessionId: auth.sessionId, ...result }))
       .catch((err: unknown) => {
         const code = isExecSessionError(err) ? err.code : "Internal";
         const userMessage = err instanceof Error ? err.message : String(err);

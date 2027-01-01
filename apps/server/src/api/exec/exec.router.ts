@@ -7,7 +7,7 @@ import { z } from "zod";
 import { guard, publicProcedure, router, scopeInput } from "../../trpc/index.ts";
 import { listSshKeyFiles } from "./ssh/keyFiles.ts";
 import { deleteRecording, listRecordings } from "./recorder.ts";
-import { listSessions } from "./session.registry.ts";
+import { listSessions, sessionFolder } from "./session.registry.ts";
 import { resolveSessionPlugin } from "@faws/provider-aws/server";
 
 import { settingsStore } from "../settings/settings.instance.ts";
@@ -92,6 +92,11 @@ export const execRouter = router({
         return { ok: true } as const;
       }),
   }),
+
+  /** Where a shell is right now, for offering that folder to a drop. */
+  sessionFolder: publicProcedure
+    .input(z.object({ sessionId: z.string().min(1) }))
+    .query(({ input }) => sessionFolder(input.sessionId)),
 
   sessions: publicProcedure.query(() => listSessions()),
 
