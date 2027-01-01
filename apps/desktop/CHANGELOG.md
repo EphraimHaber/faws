@@ -1,5 +1,31 @@
 # @faws/desktop
 
+## 0.5.0
+
+### Minor Changes
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Files and folders dropped on an SSH terminal go to the folder you are in, and the terminal says where they landed
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Open a virtual machine's screen, with its keyboard and mouse, from the Virtual machines page
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Publish npm, Cargo and PyPI packages from files, folders or zips, and browse the registries that hold them
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Push container images to Quay and other registries by dropping files or a folder, with rules for where each one goes, and browse what is there
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Save SSH keys with a default one, and add it to OpenShift virtual machines that already exist
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - See OpenShift builds, build configs and image streams, start and cancel builds, and turn virtual machines on and off
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - SSH connections open on a page of their own, with tabs and panes you can split either way, resize and drag
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Use Kubernetes and OpenShift with a login that only has rights in one namespace
+
+### Patch Changes
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Choose how many terminals may be open at once in Settings
+
+- [#22](https://github.com/EphraimHaber/faws/pull/22) [`4a38c1c`](https://github.com/EphraimHaber/faws/commit/4a38c1c7e2b65d8d8d2ddde846d6517eb6c9ed34) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Terminals get back to a running shell by themselves after the connection drops, and keep what you type while they connect
+
 ## 0.4.1
 
 ### Patch Changes
