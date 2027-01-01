@@ -1,4 +1,4 @@
-import { DEPLOYED_LINGER_CHOICES } from "@faws/contracts";
+import { DEPLOYED_LINGER_CHOICES, MAX_MAX_SESSIONS } from "@faws/contracts";
 import { relativeTime } from "@faws/shared";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -8,6 +8,7 @@ import { EntityRow } from "~/components/entity-row";
 import { KeyValue, KeyValueGrid } from "~/components/kv";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
 import { Panel, PanelHeader, PanelTitle } from "~/components/ui/panel";
 import { Switch } from "~/components/ui/switch";
 import { TrustPanel } from "~/features/trust/TrustPanel";
@@ -276,6 +277,13 @@ export function SettingsPage() {
               Start in bash
             </label>
           </Setting>
+
+          <Setting
+            title="Open terminals"
+            hint="How many shells may be open at once, split panes included. It is there to stop a fault from opening them without end, so raise it if you run into it."
+          >
+            <MaxSessionsSetting />
+          </Setting>
         </div>
       </Panel>
     </div>
@@ -463,6 +471,49 @@ function RowAction({ at, label, onClick }: { at: string; label: string; onClick:
         {label}
       </button>
     </>
+  );
+}
+
+/**
+ * The limit on open shells. Set in the environment, it is shown and not
+ * offered: the server would go on using that one whatever was saved here.
+ */
+function MaxSessionsSetting() {
+  const saved = useSettings((state) => state.settings.terminal.maxSessions);
+  const limits = useQuery(trpc.exec.limits.queryOptions());
+  const fixed = limits.data?.maxSessionsFromEnv ?? null;
+  const [draft, setDraft] = React.useState<string | null>(null);
+
+  const save = () => {
+    const next = Number(draft);
+    if (draft !== null && Number.isInteger(next) && next >= 1 && next <= MAX_MAX_SESSIONS) {
+      updateSettings({ terminal: { maxSessions: next } });
+    }
+    setDraft(null);
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      {fixed === null ? null : (
+        <span className="text-[11.5px] text-muted-foreground">
+          set by <span className="font-mono">FAWS_EXEC_MAX_SESSIONS</span>
+        </span>
+      )}
+      <Input
+        type="number"
+        aria-label="Open terminals at once"
+        min={1}
+        max={MAX_MAX_SESSIONS}
+        disabled={fixed !== null}
+        value={fixed ?? draft ?? saved}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") save();
+        }}
+        className="w-20 disabled:opacity-60"
+      />
+    </div>
   );
 }
 

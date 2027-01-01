@@ -1,6 +1,11 @@
-import type { ExecHandshakeAuth } from "@faws/contracts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
+import type { ExecHandshakeAuth } from "@faws/contracts";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+import { settingsStore } from "../settings/settings.instance.ts";
 import type { ExecDriver, ExecDriverFactory, ExecSink } from "./exec.service.ts";
 import {
   acknowledge,
@@ -13,6 +18,10 @@ import {
   type SessionClient,
   writeToSession,
 } from "./session.registry.ts";
+
+// Before anything asks for the store, which would otherwise be the real one.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "faws-sessions-"));
+process.env["FAWS_DATA_DIR"] = dir;
 
 const text = (bytes: Uint8Array) => Buffer.from(bytes).toString("utf8");
 
@@ -70,6 +79,11 @@ function farEnd() {
     aborted: () => signal?.aborted,
   };
 }
+
+afterAll(async () => {
+  await settingsStore().flush();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 const stateOf = () => listSessions().map((session) => session.state);
 
@@ -129,6 +143,42 @@ describe("a session that is still connecting", () => {
     far.connected();
     await expect(opening).rejects.toThrow("given up");
     expect(far.driver.close).toHaveBeenCalled();
+  });
+});
+
+describe("how many may be open", () => {
+  const open = async (id: string) => {
+    const far = farEnd();
+    const opening = attachSession(auth({ sessionId: id }), client().made, far.factory);
+    far.connected();
+    await opening;
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    settingsStore().update({ terminal: { maxSessions: 32 } });
+  });
+
+  it("follows the setting as it changes", async () => {
+    settingsStore().update({ terminal: { maxSessions: 1 } });
+    await open("a");
+    await expect(open("b")).rejects.toThrow("raise the limit in Settings");
+    settingsStore().update({ terminal: { maxSessions: 2 } });
+    await open("b");
+    expect(stateOf()).toHaveLength(2);
+  });
+
+  it("takes the environment's word over the setting", async () => {
+    vi.stubEnv("FAWS_EXEC_MAX_SESSIONS", "1");
+    await open("a");
+    await expect(open("b")).rejects.toThrow("FAWS_EXEC_MAX_SESSIONS");
+  });
+
+  it("goes by the setting when the environment's is not a number", async () => {
+    vi.stubEnv("FAWS_EXEC_MAX_SESSIONS", "lots");
+    await open("a");
+    await open("b");
+    expect(stateOf()).toHaveLength(2);
   });
 });
 

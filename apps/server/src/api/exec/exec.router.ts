@@ -7,7 +7,7 @@ import { z } from "zod";
 import { guard, publicProcedure, router, scopeInput } from "../../trpc/index.ts";
 import { listSshKeyFiles } from "./ssh/keyFiles.ts";
 import { deleteRecording, listRecordings } from "./recorder.ts";
-import { listSessions, sessionFolder } from "./session.registry.ts";
+import { listSessions, maxSessionsFromEnv, sessionFolder } from "./session.registry.ts";
 import { resolveSessionPlugin } from "@faws/provider-aws/server";
 
 import { settingsStore } from "../settings/settings.instance.ts";
@@ -30,6 +30,9 @@ export const execRouter = router({
       sshAgent: process.env["SSH_AUTH_SOCK"] !== undefined,
     };
   }),
+
+  /** What the environment fixes, which Settings then shows rather than offers. */
+  limits: publicProcedure.query(() => ({ maxSessionsFromEnv: maxSessionsFromEnv() })),
 
   /** EC2 instances and how each one could be reached. */
   targets: publicProcedure

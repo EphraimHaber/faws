@@ -62,6 +62,9 @@ export const DEFAULT_LOG_TASK_GUTTER = 128;
 
 /** Below this the dock is a strip with no room for a prompt. */
 export const MIN_DOCK_HEIGHT = 120;
+/** Enough for a lot of split panes; the top end is where a machine would notice. */
+export const DEFAULT_MAX_SESSIONS = 32;
+export const MAX_MAX_SESSIONS = 256;
 export const DEFAULT_DOCK_HEIGHT = 280;
 
 /** Narrower than this and a cluster name is an ellipsis with a dot beside it. */
@@ -170,6 +173,8 @@ export const terminalSettingsSchema = z.object({
    * Off by default, because the default is what `aws ssm start-session` gives.
    */
   ssmBash: z.boolean().catch(false),
+  /** How many shells may be open at once. `FAWS_EXEC_MAX_SESSIONS` wins over it. */
+  maxSessions: z.number().int().min(1).max(MAX_MAX_SESSIONS).catch(DEFAULT_MAX_SESSIONS),
 });
 
 /**

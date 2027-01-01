@@ -13,6 +13,7 @@
 import type { ExecHandshakeAuth, ExecPrompt, ExecPromptResponse } from "@faws/contracts";
 
 import { createLogger } from "../../shared/logger.ts";
+import { settingsStore } from "../settings/settings.instance.ts";
 import type { ExecContext, ExecDriver, ExecDriverFactory, ExecSink } from "./exec.service.ts";
 import { ExecSessionError } from "./errors.ts";
 import { PromptBroker } from "./prompts.ts";
@@ -24,14 +25,13 @@ const log = createLogger("exec");
 
 /**
  * Bounds, all overridable by env because the right value depends on the
- * machine rather than on us.
+ * machine rather than on us. How many may run at once is a setting too.
  *
  * The concurrency caps are not a policy about how many terminals a person
  * should want - they are a guard against a bug. A reconnect loop that spawns a
  * session per attempt should hit a wall rather than fork-bomb the machine with
  * plugin children.
  */
-const MAX_CONCURRENT = envInt("FAWS_EXEC_MAX_SESSIONS", 32);
 const MAX_STARTS_PER_MINUTE = envInt("FAWS_EXEC_MAX_STARTS_PER_MINUTE", 20);
 const SCROLLBACK_BYTES = envInt("FAWS_EXEC_SCROLLBACK_BYTES", 256 * 1024);
 
@@ -48,6 +48,16 @@ function envInt(name: string, fallback: number): number {
   if (raw === undefined) return fallback;
   const parsed = Number.parseInt(raw, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+/** The session limit the environment sets, which wins over the setting, or null. */
+export function maxSessionsFromEnv(): number | null {
+  return envInt("FAWS_EXEC_MAX_SESSIONS", 0) || null;
+}
+
+/** Read for every start, so a changed setting needs no restart. */
+function maxSessions(): number {
+  return maxSessionsFromEnv() ?? settingsStore().get().settings.terminal.maxSessions;
 }
 
 function timersFromEnv(): SessionTimers {
@@ -139,10 +149,11 @@ function scopeOf(auth: ExecHandshakeAuth): { profile: string | null; region: str
 function admitStart(): void {
   const now = Date.now();
   while (recentStarts.length > 0 && now - (recentStarts[0] ?? 0) > 60_000) recentStarts.shift();
-  if (sessions.size >= MAX_CONCURRENT) {
+  const limit = maxSessions();
+  if (sessions.size >= limit) {
     throw new ExecSessionError(
       "TooManySessions",
-      `Already running ${MAX_CONCURRENT} sessions. Close one before opening another.`,
+      `Already running ${limit} ${limit === 1 ? "session" : "sessions"}. Close one before opening another, or raise the limit in ${maxSessionsFromEnv() === null ? "Settings" : "FAWS_EXEC_MAX_SESSIONS"}.`,
     );
   }
   if (recentStarts.length >= MAX_STARTS_PER_MINUTE) {

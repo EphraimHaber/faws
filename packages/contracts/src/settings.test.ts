@@ -132,6 +132,14 @@ describe("settingsSchema", () => {
     );
   });
 
+  it("allows 32 open sessions unless told otherwise, and never none", () => {
+    expect(DEFAULT_SETTINGS.terminal.maxSessions).toBe(32);
+    expect(settingsSchema.parse({ terminal: { maxSessions: 0 } }).terminal.maxSessions).toBe(32);
+    expect(
+      applyPatch(DEFAULT_SETTINGS, { terminal: { maxSessions: 64 } }).terminal.maxSessions,
+    ).toBe(64);
+  });
+
   it("keeps a finished deploy on screen for two minutes unless told otherwise, and carries the choice", () => {
     expect(DEFAULT_SETTINGS.ecs.deployedLingerSeconds).toBe(120);
     expect(

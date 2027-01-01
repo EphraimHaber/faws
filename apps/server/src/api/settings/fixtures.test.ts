@@ -50,7 +50,7 @@ const survives: Record<number, Survival> = {
       logs: { timestamps: "full", gutter: 90, taskGutter: 128 },
       theme: "light",
       sidebar: 300,
-      terminal: { dockHeight: 320, recordByDefault: false, ssmBash: true },
+      terminal: { dockHeight: 320, recordByDefault: false, ssmBash: true, maxSessions: 32 },
       linger: 300,
     },
   },
