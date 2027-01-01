@@ -23,7 +23,14 @@ export type ExecTarget =
       command?: string;
     }
   | { kind: "ssm"; profile: string; region: string; instanceId: string }
-  | { kind: "ssh"; transport: SshTransport; user?: string; port?: number }
+  | {
+      kind: "ssh";
+      transport: SshTransport;
+      user?: string;
+      port?: number;
+      /** What the machine is saved as, for its tab; the server is not told. */
+      name?: string;
+    }
   | { kind: "kube"; context: string; namespace: string; target: KubeExecTarget };
 
 /**
@@ -193,16 +200,17 @@ export function describeTarget(target: ExecTarget): { title: string; subtitle: s
         transport.via === "direct" || transport.via === "jump"
           ? transport.host
           : transport.instanceId;
+      const title = target.name ?? host;
       const user = target.user ? `${target.user}@` : "";
       switch (transport.via) {
         case "direct":
-          return { title: host, subtitle: `ssh ${user}${host}` };
+          return { title, subtitle: `ssh ${user}${host}` };
         case "jump":
-          return { title: host, subtitle: `ssh ${user}${host} via ${transport.jump.join(", ")}` };
+          return { title, subtitle: `ssh ${user}${host} via ${transport.jump.join(", ")}` };
         case "ec2-instance-connect":
-          return { title: host, subtitle: `instance connect / ${transport.region}` };
+          return { title, subtitle: `instance connect / ${transport.region}` };
         case "ssm-tunnel":
-          return { title: host, subtitle: `ssh over ssm / ${transport.region}` };
+          return { title, subtitle: `ssh over ssm / ${transport.region}` };
       }
     }
     case "kube": {

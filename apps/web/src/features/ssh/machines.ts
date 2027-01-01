@@ -19,6 +19,7 @@ export function useSshMachines(): SshMachine[] {
 export function machineTarget(machine: SshMachine): ExecTarget {
   return {
     kind: "ssh",
+    name: machine.name,
     transport:
       machine.jump.length > 0
         ? { via: "jump", host: machine.host, jump: [...machine.jump] }

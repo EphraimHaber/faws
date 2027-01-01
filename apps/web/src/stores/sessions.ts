@@ -1,5 +1,8 @@
 /**
- * The terminal dock's tabs, and the sockets behind them.
+ * The terminals' tabs, and the sockets behind them.
+ *
+ * The dock and the connections page show the same tabs; which of the two is on
+ * screen changes nothing about them.
  *
  * State here is plain data, reduced by lib/terminal/sessions-model. The live
  * objects - the socket per tab - sit in a module-level map alongside it, for
@@ -25,21 +28,34 @@ import { createExecSocket, toUint8, type ExecSocket } from "~/lib/socket";
 import { settingsSnapshot } from "~/stores/settings";
 import {
   addSession,
+  arrangeSessions,
   applyStatus,
   closeSession as closeInModel,
-  displayOrder,
+  displayTabs,
   EMPTY_SESSIONS,
   markUnread,
+  movePane,
+  type Placement,
+  replaceSession,
+  resizePanes,
   setActive as setActiveInModel,
   setRecordingPath,
   type SessionsState,
+  tabOf,
   type TerminalSession,
 } from "~/lib/terminal/sessions-model";
 import { buildHandshake, describeTarget, type ExecTarget, scopeOf } from "~/lib/terminal/handshake";
-import { OPEN_TABS_KEY, storedOpenTabs } from "~/lib/terminal/open-tabs";
+import { paneBeside, type Side } from "~/lib/terminal/layout";
+import {
+  OPEN_TABS_KEY,
+  storedOpenTabs,
+  storedTabLayout,
+  TAB_LAYOUT_KEY,
+} from "~/lib/terminal/open-tabs";
 import {
   createTerminal,
   disposeTerminal,
+  focusTerminal,
   freezeTerminal,
   safeFit,
   writeToTerminal,
@@ -69,13 +85,43 @@ function rememberOpenTabs(): void {
   writeStored(OPEN_TABS_KEY, JSON.stringify(entries));
 }
 
+function newSession(id: string, target: ExecTarget) {
+  const { title, subtitle } = describeTarget(target);
+  return {
+    id,
+    kind: target.kind,
+    title,
+    subtitle,
+    scope: scopeOf(target),
+    recordingPath: null,
+    statusMessage: null,
+  };
+}
+
 interface SessionsStore extends SessionsState {
   readonly dockOpen: boolean;
   readonly fullscreen: boolean;
   /** True while a terminal's textarea actually has DOM focus. */
   readonly focused: boolean;
 
-  open(target: ExecTarget): string;
+  /** True while the connections page is on screen, which then shows the terminals. */
+  readonly onPage: boolean;
+  /** Counts the times something asked for that page; the router answers it. */
+  readonly pageRequests: number;
+  /** Which form of the dialog for starting a session is open. */
+  readonly dialog: "closed" | "instance" | "ssh" | "kube";
+
+  open(target: ExecTarget, place?: Placement): string;
+  /** Another session to the same place, in half of this one's pane. */
+  split(id: string, side: Side): void;
+  move(id: string, options: { readonly whole?: boolean; readonly place?: Placement }): void;
+  resize(id: string, path: string, ratio: number): void;
+  /** Gives the keyboard to the pane on a side of the one that has it. */
+  activateBeside(side: Side): void;
+  /** Brings a session to the front, wherever its kind is shown. */
+  reveal(id: string): void;
+  setOnPage(onPage: boolean): void;
+  setDialog(dialog: SessionsStore["dialog"]): void;
   close(id: string): void;
   setActive(id: string): void;
   activateRelative(delta: number): void;
@@ -93,6 +139,21 @@ interface SessionsStore extends SessionsState {
 export const useSessions = create<SessionsStore>((set, get) => {
   function patch(next: (state: SessionsState) => SessionsState): void {
     set((state) => ({ ...state, ...next(state) }));
+  }
+
+  /** Hands the keyboard back after a button on a terminal took it. */
+  function refocus(): void {
+    requestAnimationFrame(() => {
+      const { activeId } = get();
+      if (activeId) focusTerminal(activeId);
+    });
+  }
+
+  /** SSH has its page; everything else comes up in the dock, over the page it was opened from. */
+  function show(kind: ExecTarget["kind"]): void {
+    if (get().onPage) return;
+    if (kind === "ssh") set((state) => ({ pageRequests: state.pageRequests + 1 }));
+    else set({ dockOpen: true });
   }
 
   function connect(id: string, target: ExecTarget, attach = false): void {
@@ -187,24 +248,16 @@ export const useSessions = create<SessionsStore>((set, get) => {
     dockOpen: false,
     fullscreen: false,
     focused: false,
+    onPage: false,
+    pageRequests: 0,
+    dialog: "closed",
 
-    open(target) {
+    open(target, place) {
       const id = crypto.randomUUID();
-      const { title, subtitle } = describeTarget(target);
       targets.set(id, target);
       rememberOpenTabs();
-      patch((state) =>
-        addSession(state, {
-          id,
-          kind: target.kind,
-          title,
-          subtitle,
-          scope: scopeOf(target),
-          recordingPath: null,
-          statusMessage: null,
-        }),
-      );
-      set({ dockOpen: true });
+      patch((state) => addSession(state, newSession(id, target), place));
+      if (!place) show(target.kind);
       connect(id, target);
       return id;
     },
@@ -222,6 +275,8 @@ export const useSessions = create<SessionsStore>((set, get) => {
       if (get().sessions.length > 0) return;
       const remembered = readStored(OPEN_TABS_KEY, storedOpenTabs);
       if (remembered.length === 0) return;
+      // Read first: adding the sessions writes a new one.
+      const layout = readStored(TAB_LAYOUT_KEY, storedTabLayout);
 
       for (const entry of remembered) {
         const target = entry.target as ExecTarget;
@@ -239,7 +294,9 @@ export const useSessions = create<SessionsStore>((set, get) => {
         );
         connect(entry.id, target, true);
       }
-      set({ dockOpen: true });
+      patch((state) => arrangeSessions(state, layout.tabs, layout.activeId));
+      // SSH has a page of its own; coming back to another one is not asking for it.
+      if (get().sessions.some((session) => session.kind !== "ssh")) set({ dockOpen: true });
     },
 
     close(id) {
@@ -262,11 +319,49 @@ export const useSessions = create<SessionsStore>((set, get) => {
 
     activateRelative(delta) {
       const { activeId } = get();
-      const sessions = displayOrder(get().sessions);
-      if (sessions.length === 0) return;
-      const index = sessions.findIndex((session) => session.id === activeId);
-      const next = sessions[(index + delta + sessions.length) % sessions.length];
-      if (next) patch((state) => setActiveInModel(state, next.id));
+      const tabs = displayTabs(get());
+      if (tabs.length === 0) return;
+      const current = tabOf(tabs, activeId);
+      const index = current ? tabs.indexOf(current) : 0;
+      const next = tabs[(index + delta + tabs.length) % tabs.length];
+      if (next) patch((state) => setActiveInModel(state, next.focus));
+    },
+
+    split(id, side) {
+      const target = targets.get(id);
+      if (target) get().open(target, { beside: id, side });
+    },
+
+    move(id, options) {
+      patch((state) => movePane(state, id, options));
+      refocus();
+    },
+
+    resize(id, path, ratio) {
+      patch((state) => resizePanes(state, id, path, ratio));
+    },
+
+    activateBeside(side) {
+      const { activeId, tabs } = get();
+      const tab = tabOf(tabs, activeId);
+      const next = tab && activeId ? paneBeside(tab.layout, activeId, side) : null;
+      if (next) patch((state) => setActiveInModel(state, next));
+    },
+
+    reveal(id) {
+      const session = get().byId(id);
+      if (!session) return;
+      patch((state) => setActiveInModel(state, id));
+      show(session.kind);
+    },
+
+    setOnPage(onPage) {
+      // Filling the window belongs to the place it was asked for in.
+      set({ onPage, fullscreen: false });
+    },
+
+    setDialog(dialog) {
+      set({ dialog });
     },
 
     toggleDock(open) {
@@ -275,6 +370,7 @@ export const useSessions = create<SessionsStore>((set, get) => {
 
     toggleFullscreen() {
       set((state) => ({ fullscreen: !state.fullscreen }));
+      refocus();
     },
 
     setFocused(focused) {
@@ -284,6 +380,7 @@ export const useSessions = create<SessionsStore>((set, get) => {
     answerPrompt(id, response) {
       sockets.get(id)?.emit("exec:prompt:response", response);
       patch((state) => applyStatus(state, id, "connecting"));
+      refocus();
     },
 
     retry(id) {
@@ -292,14 +389,23 @@ export const useSessions = create<SessionsStore>((set, get) => {
       sockets.get(id)?.disconnect();
       sockets.delete(id);
       disposeTerminal(id);
-      patch((state) => closeInModel(state, id));
-      get().open(target);
+      targets.delete(id);
+      const next = crypto.randomUUID();
+      targets.set(next, target);
+      rememberOpenTabs();
+      patch((state) => replaceSession(state, id, newSession(next, target)));
+      connect(next, target);
     },
 
     byId(id: string): TerminalSession | undefined {
       return get().sessions.find((session) => session.id === id);
     },
   };
+});
+
+useSessions.subscribe(({ tabs, activeId }, before) => {
+  if (tabs === before.tabs && activeId === before.activeId) return;
+  writeStored(TAB_LAYOUT_KEY, JSON.stringify({ tabs, activeId }));
 });
 
 /** True while a terminal has focus, so page shortcuts can stand down. */

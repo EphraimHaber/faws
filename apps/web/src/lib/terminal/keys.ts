@@ -35,7 +35,20 @@ export function detectPlatform(): Platform {
 }
 
 /** Keys the dock's own chords are built from, all under Mod+Alt. */
-const DOCK_CHORD_KEYS = new Set(["t", "w", "f", "[", "]", "Enter"]);
+const DOCK_CHORD_KEYS = new Set([
+  "t",
+  "w",
+  "f",
+  "d",
+  "D",
+  "[",
+  "]",
+  "Enter",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+]);
 
 /**
  * True when the app should handle this key and the terminal should not.

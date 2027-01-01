@@ -46,6 +46,7 @@ import { CLUSTER_TABS, ClusterPage } from "~/features/ecs/pages/ClusterPage";
 import { kubeScopeSearch } from "~/features/kube/scope-link";
 import { HomePage } from "~/pages/HomePage";
 import { NewSessionDialog } from "~/features/terminal/components/NewSessionDialog";
+import { TerminalHost } from "~/features/terminal/components/TerminalHost";
 import { TerminalDock } from "~/features/terminal/components/TerminalDock";
 import { blurTerminal } from "~/lib/terminal/xterm";
 import { useSessions } from "~/stores/sessions";
@@ -1007,9 +1008,8 @@ function RootLayout() {
 function AppShell() {
   const [paletteOpen, setPaletteOpen] = React.useState(false);
   const [helpOpen, setHelpOpen] = React.useState(false);
-  const [newSession, setNewSession] = React.useState<"closed" | "instance" | "ssh" | "kube">(
-    "closed",
-  );
+  const newSession = useSessions((state) => state.dialog);
+  const setNewSession = useSessions((state) => state.setDialog);
   const { location } = useRouterState();
 
   // Capture server logs for the whole session, not just while /logs is open.
@@ -1044,6 +1044,9 @@ function AppShell() {
   const dockSessions = useSessions((state) => state.sessions);
   const dockActiveId = useSessions((state) => state.activeId);
   const dockOpen = useSessions((state) => state.dockOpen);
+  const terminalsOnPage = useSessions((state) => state.onPage);
+  const splitTerminal = useSessions((state) => state.split);
+  const activateBeside = useSessions((state) => state.activateBeside);
   const toggleDock = useSessions((state) => state.toggleDock);
   const toggleFullscreen = useSessions((state) => state.toggleFullscreen);
   const activateRelative = useSessions((state) => state.activateRelative);
@@ -1056,6 +1059,12 @@ function AppShell() {
   React.useEffect(() => {
     restoreSessions();
   }, [restoreSessions]);
+
+  // An SSH session opened from anywhere is shown on its page.
+  const pageRequests = useSessions((state) => state.pageRequests);
+  React.useEffect(() => {
+    if (pageRequests > 0) void router.navigate({ to: "/ssh/connections" });
+  }, [pageRequests]);
 
   useHotkeys(
     [
@@ -1111,7 +1120,7 @@ function AppShell() {
         callback: () => toggleDock(),
         options: {
           ignoreInputs: false,
-          enabled: hasSessions,
+          enabled: hasSessions && !terminalsOnPage,
           meta: describe("Terminal", "Show or hide the terminal dock"),
         },
       },
@@ -1149,10 +1158,48 @@ function AppShell() {
         callback: () => toggleFullscreen(),
         options: {
           ignoreInputs: false,
-          enabled: hasSessions && dockOpen,
+          enabled: hasSessions && (dockOpen || terminalsOnPage),
           meta: describe("Terminal", "Fill the window with the terminal"),
         },
       },
+      {
+        hotkey: "Mod+Alt+D",
+        callback: () => {
+          if (dockActiveId) splitTerminal(dockActiveId, "right");
+        },
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", "Split the terminal to the right"),
+        },
+      },
+      {
+        hotkey: "Mod+Alt+Shift+D",
+        callback: () => {
+          if (dockActiveId) splitTerminal(dockActiveId, "bottom");
+        },
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", "Split the terminal downwards"),
+        },
+      },
+      ...(
+        [
+          ["Mod+Alt+ArrowLeft", "left"],
+          ["Mod+Alt+ArrowRight", "right"],
+          ["Mod+Alt+ArrowUp", "top"],
+          ["Mod+Alt+ArrowDown", "bottom"],
+        ] as const
+      ).map(([hotkey, side]) => ({
+        hotkey,
+        callback: () => activateBeside(side),
+        options: {
+          ignoreInputs: false,
+          enabled: hasSessions,
+          meta: describe("Terminal", `Go to the pane on the ${side}`),
+        },
+      })),
       {
         hotkey: "Mod+Alt+W",
         callback: () => {
@@ -1161,7 +1208,7 @@ function AppShell() {
         options: {
           ignoreInputs: false,
           enabled: hasSessions,
-          meta: describe("Terminal", "Close this terminal tab"),
+          meta: describe("Terminal", "Close this terminal"),
         },
       },
     ],
@@ -1181,6 +1228,7 @@ function AppShell() {
         </main>
       </div>
       <TerminalDock />
+      <TerminalHost />
       <NewSessionDialog
         open={newSession !== "closed"}
         initialMode={newSession === "closed" ? "instance" : newSession}

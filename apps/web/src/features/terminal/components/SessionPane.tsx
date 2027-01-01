@@ -2,7 +2,6 @@ import { RotateCw, Upload } from "lucide-react";
 import * as React from "react";
 
 import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
 import type { TerminalSession } from "~/lib/terminal/sessions-model";
 import { openKubeLogin } from "~/features/kube/loginDialogs";
 import { kubeContextOf, useSessions } from "~/stores/sessions";
@@ -12,7 +11,7 @@ import { HostKeyPrompt } from "./HostKeyPrompt";
 import { TerminalSurface } from "./TerminalSurface";
 
 /**
- * One tab's contents: the terminal, plus whatever the session needs to say.
+ * One pane's contents: the terminal, plus whatever the session needs to say.
  *
  * Errors and exits are rendered *below* the terminal rather than replacing it.
  * An error after two hundred lines of output is usually explained by those
@@ -22,7 +21,7 @@ import { TerminalSurface } from "./TerminalSurface";
  * An SSH session also takes files: dropped onto the terminal, they are copied
  * to the machine over SFTP on the session's own connection.
  */
-export function SessionPane({ session, active }: { session: TerminalSession; active: boolean }) {
+export function SessionPane({ session, shown }: { session: TerminalSession; shown: boolean }) {
   const retry = useSessions((state) => state.retry);
   const close = useSessions((state) => state.close);
   const answerPrompt = useSessions((state) => state.answerPrompt);
@@ -61,14 +60,7 @@ export function SessionPane({ session, active }: { session: TerminalSession; act
     : {};
 
   return (
-    <div
-      {...dropHandlers}
-      // Hidden panes keep their layout box: `display: none` measures 0x0, which
-      // makes the fit addon propose nonsense and silences the ResizeObserver
-      // that would otherwise recover when the tab comes back.
-      className={cn("absolute inset-0 flex flex-col", !active && "invisible")}
-      aria-hidden={!active}
-    >
+    <div {...dropHandlers} className="flex min-h-0 flex-1 flex-col">
       {session.prompt?.kind === "hostkey" ? (
         <HostKeyPrompt
           prompt={session.prompt}
@@ -93,7 +85,7 @@ export function SessionPane({ session, active }: { session: TerminalSession; act
       ) : null}
 
       <div className="relative min-h-0 flex-1 p-1.5">
-        <TerminalSurface sessionId={session.id} active={active} />
+        <TerminalSurface sessionId={session.id} shown={shown} />
         {over ? (
           <div className="pointer-events-none absolute inset-1.5 flex items-center justify-center rounded-sm border-2 border-dashed border-primary/70 bg-background/60 text-[12px]">
             <Upload className="mr-1.5 size-3.5" /> Copy to {session.title}

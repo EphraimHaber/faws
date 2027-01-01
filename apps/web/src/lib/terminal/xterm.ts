@@ -26,6 +26,8 @@ export interface TerminalRuntime {
   readonly fit: FitAddon;
   readonly search: SearchAddon;
   webgl: WebglAddon | null;
+  /** Wanted on the graphics card, which waits until it is opened. */
+  accelerated: boolean;
   host: HTMLElement | null;
   observer: ResizeObserver | null;
   frame: number | null;
@@ -88,6 +90,7 @@ export function createTerminal(sessionId: string, options: CreateOptions): Termi
     fit,
     search,
     webgl: null,
+    accelerated: false,
     host: null,
     observer: null,
     frame: null,
@@ -103,7 +106,12 @@ export function getTerminal(sessionId: string): TerminalRuntime | undefined {
 }
 
 /**
- * Attaches a terminal to a host element, or moves it to a new one.
+ * Attaches a terminal to a host element, for good.
+ *
+ * xterm measures its font when it opens, so it is opened once the host is on
+ * screen and has a size; until then the observer waits for that. Its output is
+ * kept meanwhile. `onShown` is called then, and whenever the host comes back
+ * after it was away.
  *
  * Idempotent on purpose: React runs effects twice under StrictMode, and a
  * non-idempotent mount produces two cursors and doubled keystrokes in dev while
@@ -113,24 +121,28 @@ export function mountTerminal(
   sessionId: string,
   host: HTMLElement,
   onFocusChange: (focused: boolean) => void,
+  onShown: () => void,
 ): void {
   const runtime = runtimes.get(sessionId);
-  if (!runtime) return;
-  if (runtime.host === host) return;
-
-  runtime.term.open(host);
+  if (!runtime || runtime.host === host) return;
   runtime.host = host;
 
-  const textarea = runtime.term.textarea;
-  if (textarea) {
-    // Real DOM focus, not a click handler: that is the only thing that stays
-    // correct when focus moves by keyboard or is taken by something else.
-    textarea.addEventListener("focus", () => onFocusChange(true));
-    textarea.addEventListener("blur", () => onFocusChange(false));
-  }
-
-  runtime.observer?.disconnect();
+  let shown = false;
   const observer = new ResizeObserver(() => {
+    const visible = host.isConnected && host.clientWidth > 0 && host.clientHeight > 0;
+    if (visible && !runtime.term.element) {
+      runtime.term.open(host);
+      // Real DOM focus, not a click handler: that is the only thing that stays
+      // correct when focus moves by keyboard or is taken by something else.
+      runtime.term.textarea?.addEventListener("focus", () => onFocusChange(true));
+      runtime.term.textarea?.addEventListener("blur", () => onFocusChange(false));
+      if (runtime.accelerated) accelerate(runtime);
+    }
+    if (visible && !shown) {
+      safeFit(sessionId);
+      onShown();
+    }
+    shown = visible;
     // Coalesced through a frame: a drag fires these continuously, and fitting
     // is a full reflow that also emits a resize to the server.
     if (runtime.frame !== null) return;
@@ -141,8 +153,6 @@ export function mountTerminal(
   });
   observer.observe(host);
   runtime.observer = observer;
-
-  safeFit(sessionId);
 }
 
 /**
@@ -170,7 +180,7 @@ export function safeFit(sessionId: string): { cols: number; rows: number } | nul
 }
 
 /**
- * WebGL is attached only to the pane in front.
+ * WebGL is attached only to the panes on screen.
  *
  * Browsers cap live WebGL contexts at around 16 and silently evict the oldest,
  * so a dozen mounted-but-hidden panes would blank each other out. Losing the
@@ -179,14 +189,17 @@ export function safeFit(sessionId: string): { cols: number; rows: number } | nul
 export function setRendererActive(sessionId: string, active: boolean): void {
   const runtime = runtimes.get(sessionId);
   if (!runtime) return;
+  runtime.accelerated = active;
 
   if (!active) {
     runtime.webgl?.dispose();
     runtime.webgl = null;
     return;
   }
-  if (runtime.webgl) return;
+  if (!runtime.webgl && runtime.term.element) accelerate(runtime);
+}
 
+function accelerate(runtime: TerminalRuntime): void {
   try {
     const addon = new WebglAddon();
     addon.onContextLoss(() => {
