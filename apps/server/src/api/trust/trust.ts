@@ -8,6 +8,7 @@
  * layers those on top.
  */
 import { createHash, X509Certificate } from "node:crypto";
+import { isIP } from "node:net";
 import * as tls from "node:tls";
 
 import type {
@@ -89,7 +90,9 @@ export async function inspectChain(
     authorized: boolean;
     error: unknown;
   }>((resolve, reject) => {
-    const socket = tls.connect({ host, port, servername: host, rejectUnauthorized: false }, () => {
+    // SNI carries names only; Node refuses an IP address as the servername.
+    const sni = isIP(host) ? {} : { servername: host };
+    const socket = tls.connect({ host, port, ...sni, rejectUnauthorized: false }, () => {
       const chain: X509Certificate[] = [];
       const seen = new Set<string>();
       let current: tls.DetailedPeerCertificate | undefined = socket.getPeerCertificate(true);
