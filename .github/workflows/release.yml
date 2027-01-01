@@ -87,12 +87,23 @@ jobs:
         with:
           ref: ${{ env.TAG }}
 
+      - name: Download what the builds uploaded
+        run: gh release download "$TAG" --dir assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The two Mac builds each upload this file, and the last one wins.
+      - name: List both Mac architectures in latest-mac.yml
+        run: |
+          node scripts/mac-manifest.mjs assets
+          gh release upload "$TAG" assets/latest-mac.yml --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       # One checksum file for the whole release, which a mirror into an
       # air gapped network verifies before carrying anything across.
       - name: Attach SHA256SUMS
         run: |
-          mkdir assets
-          gh release download "$TAG" --dir assets
           (cd assets && sha256sum -- * > ../SHA256SUMS)
           gh release upload "$TAG" SHA256SUMS --clobber
         env:

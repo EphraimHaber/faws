@@ -82,16 +82,23 @@ describe("policyPath", () => {
 });
 
 describe("manualDownloadUrl", () => {
-  it("points at the dmg inside the folder", () => {
-    expect(
-      manualDownloadUrl("https://nexus.corp/faws/", [
-        { url: "faws-0.2.0-arm64.zip" },
-        { url: "faws-0.2.0-arm64.dmg" },
-      ]),
-    ).toBe("https://nexus.corp/faws/faws-0.2.0-arm64.dmg");
+  const folder = "https://nexus.corp/faws/";
+  const arm = [{ url: "faws-0.2.0-arm64.zip" }, { url: "faws-0.2.0-arm64.dmg" }];
+  const intel = [{ url: "faws-0.2.0-x64.zip" }, { url: "faws-0.2.0-x64.dmg" }];
+
+  it("points at the dmg for this machine's processor", () => {
+    const files = [...arm, ...intel];
+    expect(manualDownloadUrl(folder, files, "arm64")).toBe(`${folder}faws-0.2.0-arm64.dmg`);
+    expect(manualDownloadUrl(folder, files, "x64")).toBe(`${folder}faws-0.2.0-x64.dmg`);
   });
 
-  it("falls back to the folder", () => {
-    expect(manualDownloadUrl("https://nexus.corp/faws/", [])).toBe("https://nexus.corp/faws/");
+  it("takes a file that names no processor", () => {
+    const files = [{ url: "faws-Setup-0.2.0.exe" }];
+    expect(manualDownloadUrl(folder, files, "x64")).toBe(`${folder}faws-Setup-0.2.0.exe`);
+  });
+
+  it("falls back to the folder rather than another processor's file", () => {
+    expect(manualDownloadUrl(folder, arm, "x64")).toBe(folder);
+    expect(manualDownloadUrl(folder, [], "arm64")).toBe(folder);
   });
 });

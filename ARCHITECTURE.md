@@ -119,7 +119,7 @@ What the current shape does not do yet, or has not been checked against the real
 - PostgreSQL over TLS: `verify-full` and certificate review were not exercised against a real server; the review probe speaks plain TLS, which Postgres only accepts after its SSLRequest handshake.
 - Object storage against a live S3-compatible server (MinIO, Ceph); uploads, including folder uploads, were not exercised in the app.
 - Files dropped onto an SSH terminal were checked against OpenSSH on Linux only. Empty folders in a drop are not created.
-- The release pipeline: `version.yml` and `release.yml` have never run on GitHub, so tagging, the per-platform builds and the update check between two published versions are untested. Builds are unsigned: macOS needs right-click > Open on first launch and never installs updates in place; Windows SmartScreen warns.
+- The update check between two published versions, from GitHub and from a mirrored folder. Builds are unsigned: macOS needs right-click > Open on first launch and never installs updates in place; Windows SmartScreen warns.
 
 **Known rough edges**
 - PostgreSQL is reachable only by host and port: no SSH tunnel, Kubernetes port forward or RDS discovery yet.
