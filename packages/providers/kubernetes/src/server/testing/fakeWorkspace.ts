@@ -20,6 +20,7 @@ const KINDS: Readonly<Record<string, string>> = {
   imagestreams: "ImageStream",
   virtualmachines: "VirtualMachine",
   virtualmachineinstances: "VirtualMachineInstance",
+  secrets: "Secret",
 };
 
 /** The `/apis` group list, as the API server's discovery gives it. */
@@ -53,6 +54,9 @@ export function resourceList(group: string): unknown {
   return { kind: "APIResourceList", apiVersion: "v1", groupVersion: `${group}/v1`, resources };
 }
 
+/** What kubectl needs to see to repeat the message rather than one of its own. */
+const FAILURE = { kind: "Status", apiVersion: "v1", metadata: {}, status: "Failure" };
+
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const digest = (letter: string) => `sha256:${letter.repeat(64)}`;
 const INTERNAL = "image-registry.openshift-image-registry.svc:5000";
@@ -64,6 +68,7 @@ interface FakeObject {
   // The shapes differ per kind, and this is a fake.
   spec?: any;
   status?: any;
+  data?: Record<string, string>;
 }
 
 export class FakeWorkspace {
@@ -203,6 +208,7 @@ export class FakeWorkspace {
       { name: "cloudinit", cloudInitNoCloud: { userData: "" } },
     ];
     const domain = { cpu: { cores: 2, sockets: 2, threads: 1 }, memory: { guest: "8Gi" } };
+    this.objects.set("secrets", []);
     this.objects.set("virtualmachines", [
       {
         kind: "VirtualMachine",
@@ -259,6 +265,10 @@ export class FakeWorkspace {
     ]);
   }
 
+  runs(name: string): boolean {
+    return this.find("virtualmachineinstances", name) !== undefined;
+  }
+
   private find(plural: string, name: string): FakeObject | undefined {
     return this.objects.get(plural)?.find((item) => item.metadata.name === name);
   }
@@ -269,7 +279,11 @@ export class FakeWorkspace {
     if (group === "subresources.kubevirt.io") return this.power(method, name ?? "", sub ?? "");
     const items = this.objects.get(plural);
     if (!items) return null;
-    const apiVersion = `${group}/v1`;
+    const apiVersion = group ? `${group}/v1` : "v1";
+    if (!name && method === "POST") {
+      items.push(JSON.parse(body) as FakeObject);
+      return { status: 201, body: JSON.parse(body) };
+    }
     if (!name) {
       return {
         status: 200,
@@ -282,11 +296,28 @@ export class FakeWorkspace {
       };
     }
     const item = this.find(plural, name);
-    if (!item) return null;
+    if (!item) {
+      const message = `${plural} "${name}" not found`;
+      return { status: 404, body: { ...FAILURE, code: 404, reason: "NotFound", message } };
+    }
     if (sub === "log") return `Cloning the source ...\nBuilding ${name}\nPushed it\n`;
     if (sub === "instantiate" && method === "POST") return this.instantiate(item);
     if (method === "PATCH") {
-      const patch = JSON.parse(body) as { status?: { cancelled?: boolean } };
+      const patch = JSON.parse(body) as { status?: { cancelled?: boolean } } & Partial<FakeObject>;
+      const version = patch.metadata?.["resourceVersion"];
+      if (version !== undefined && version !== item.metadata["resourceVersion"]) {
+        return {
+          status: 409,
+          body: {
+            ...FAILURE,
+            code: 409,
+            reason: "Conflict",
+            message: "the object has been modified",
+          },
+        };
+      }
+      merge(item, patch);
+      item.metadata["resourceVersion"] = String(Number(item.metadata["resourceVersion"] ?? 0) + 1);
       if (patch.status?.cancelled) {
         item.status = { ...item.status, cancelled: true, phase: "Cancelled" };
         item.status.completionTimestamp = at(0);
@@ -327,14 +358,14 @@ export class FakeWorkspace {
     const running = this.find("virtualmachineinstances", name);
     const conflict = (message: string): Answer => ({
       status: 409,
-      body: { kind: "Status", apiVersion: "v1", status: "Failure", reason: "Conflict", message },
+      body: { ...FAILURE, code: 409, reason: "Conflict", message },
     });
     if (action === "start") {
       if (running) return conflict("VM is already running");
       instances.push({
         kind: "VirtualMachineInstance",
         metadata: { ...machine.metadata },
-        spec: machine.spec.template.spec,
+        spec: structuredClone(machine.spec.template.spec),
         status: { phase: "Running", nodeName: "worker-1", conditions: [] },
       });
       machine.status = { printableStatus: "Running" };
@@ -356,5 +387,14 @@ export class FakeWorkspace {
       machine.status = { printableStatus: "Running" };
     }
     return { status: 202, body: {} };
+  }
+}
+
+/** JSON merge patch: objects are merged, anything else is replaced. */
+function merge(into: Record<string, any>, patch: Record<string, any>): void {
+  for (const [key, value] of Object.entries(patch)) {
+    if (value && typeof value === "object" && !Array.isArray(value))
+      merge((into[key] ??= {}), value);
+    else into[key] = value;
   }
 }

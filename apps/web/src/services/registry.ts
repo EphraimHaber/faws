@@ -108,6 +108,7 @@ export const HOST_SERVICES: ReadonlyArray<ServiceDefinition> = [
     sections: [
       { id: "machines", label: "Machines", icon: "server", to: "/ssh/machines" },
       { id: "connections", label: "Connections", icon: "plug", to: "/ssh/connections" },
+      { id: "keys", label: "Keys", icon: "key-round", to: "/ssh/keys" },
     ],
   }),
   /**

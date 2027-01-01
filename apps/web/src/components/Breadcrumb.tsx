@@ -152,6 +152,15 @@ export function deriveCrumbs(
     return crumbs;
   }
 
+  // /kubernetes/virtual-machines/$vm/screen - the screen is the only page one has.
+  if (segments[1] === "virtual-machines" && segments[2]) {
+    crumbs.push({
+      label: decodeURIComponent(segments[2]),
+      to: `${service.basePath}/virtual-machines/${segments[2]}/screen`,
+    });
+    return crumbs;
+  }
+
   // /api-gateway/rest-apis/$apiId - the id is what the route carries, but the
   // name is what anyone calls the API.
   if (segments[1] === "rest-apis" && segments[2]) {

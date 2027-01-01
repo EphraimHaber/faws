@@ -18,6 +18,9 @@
  * reading. Flags are also visible in the log line and in `ps`, which is exactly
  * the property you want for "which cluster did that shell go to".
  */
+import { homedir } from "node:os";
+import { join } from "node:path";
+
 import type { ExecHandshakeAuth } from "@faws/contracts";
 
 import { ExecSessionError } from "@faws/kit/server";
@@ -123,9 +126,17 @@ export function buildKubeArgv(auth: KubeExecAuth, binaries: KubeBinaries): KubeA
               // host keys on a TTY the child owns and we cannot answer through.
               // The native implementation has no prompt to get stuck behind.
               "--local-ssh=false",
+              ...(target.identityFile
+                ? [`--identity-file=${expandHome(target.identityFile)}`]
+                : []),
             ],
           };
   }
+}
+
+/** There is no shell in between to do it. */
+function expandHome(file: string): string {
+  return /^~[\\/]/.test(file) ? join(homedir(), file.slice(2)) : file;
 }
 
 function container(name: string | undefined): string[] {

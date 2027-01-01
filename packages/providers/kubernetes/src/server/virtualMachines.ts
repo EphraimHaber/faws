@@ -15,6 +15,7 @@ import type {
   Volume,
 } from "./api/kubevirt.gen.ts";
 import { apiPath, kubeRequest } from "./request.ts";
+import { keySourcesOf, loginOf } from "./sshKeys.ts";
 import { args, type KubeScope, type ListOf, read } from "./resources.ts";
 
 /**
@@ -61,6 +62,11 @@ export function toVirtualMachine(
   const spec = instance?.spec ?? machine.spec?.template?.spec;
   const migratable = conditions.find((condition) => condition.type === "LiveMigratable");
   const guest = instance?.status?.guestOSInfo;
+  const keys = conditions.find((condition) => condition.type === "AccessCredentialsSynchronized");
+  const restart = (machine.status?.conditions ?? []).find(
+    (condition) => condition.type === "RestartRequired" && condition.status === "True",
+  );
+  const template = machine.spec?.template?.spec;
 
   return {
     name: machine.metadata?.name ?? "",
@@ -99,6 +105,12 @@ export function toVirtualMachine(
         .filter((volume) => /fail|error/i.test(volume.reason ?? ""))
         .map((volume) => `${volume.name}: ${volume.message ?? volume.reason}`),
     ],
+    graphics: spec?.domain?.devices?.autoattachGraphicsDevice !== false,
+    sshKeys: keySourcesOf(template),
+    sshLogin: loginOf(template),
+    sshKeyProblem:
+      keys?.status === "False" ? (keys.message ?? keys.reason ?? "no reason given") : null,
+    restartRequired: restart ? (restart.message ?? restart.reason ?? "its settings changed") : null,
   };
 }
 

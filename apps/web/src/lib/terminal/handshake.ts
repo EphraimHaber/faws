@@ -46,7 +46,14 @@ export type KubeExecTarget =
       container?: string;
       command?: readonly string[];
     }
-  | { tool: "virtctl"; mode: "ssh" | "console"; vm: string; user?: string };
+  | {
+      tool: "virtctl";
+      mode: "ssh" | "console";
+      vm: string;
+      user?: string;
+      /** The private key to offer, by path. */
+      identityFile?: string;
+    };
 
 /** Whatever the image actually has; a distroless one has neither. */
 const DEFAULT_SHELL = ["/bin/sh"] as const;
@@ -143,6 +150,7 @@ function kubeTarget(target: KubeExecTarget): KubeTarget {
         mode: target.mode,
         vm: target.vm,
         ...(target.user ? { user: target.user } : {}),
+        ...(target.identityFile ? { identityFile: target.identityFile } : {}),
       };
   }
 }

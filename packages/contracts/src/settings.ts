@@ -28,6 +28,7 @@ import { recentsSettingsSchema } from "./recents.ts";
 import { packageRegistryListSchema } from "./packages.ts";
 import { registryConnectionListSchema } from "./registry.ts";
 import { s3ConnectionSchema } from "./s3-connections.ts";
+import { sshKeyListSchema } from "./ssh-keys.ts";
 import { sshMachineListSchema } from "./ssh-machines.ts";
 import { tablesSettingsSchema } from "./tables.ts";
 import { trustSettingsSchema } from "./trust.ts";
@@ -177,6 +178,9 @@ export const terminalSettingsSchema = z.object({
  */
 export const sshSettingsSchema = z.object({
   machines: sshMachineListSchema,
+  keys: sshKeyListSchema,
+  /** The saved key used where none was picked. */
+  defaultKey: z.string().catch(""),
 });
 
 /**

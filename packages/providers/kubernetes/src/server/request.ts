@@ -30,7 +30,13 @@ export async function kubeRequest(
   const { file, prefix, target } = await args(scope.context, scope.namespace, options.signal);
   const argv =
     request.verb === "patch"
-      ? ["patch", request.resource, "--type=merge", `--patch=${JSON.stringify(request.body)}`]
+      ? [
+          "patch",
+          request.resource,
+          "--type=merge",
+          "--output=json",
+          `--patch=${JSON.stringify(request.body)}`,
+        ]
       : request.verb === "get"
         ? ["get", "--raw", request.path]
         : [request.verb, "--raw", request.path, "--filename=-"];
@@ -44,7 +50,10 @@ export async function kubeRequest(
     const failure = readFailure(err, target);
     if (failure instanceof KubeUnauthorizedError || failure instanceof DomainError) throw failure;
     // A binary that is gone or a server out of reach keeps its own advice.
-    if (isExecSessionError(failure) && !["Internal", "KubeForbidden"].includes(failure.code)) {
+    if (
+      isExecSessionError(failure) &&
+      !["Internal", "KubeForbidden", "KubePodNotFound"].includes(failure.code)
+    ) {
       throw failure;
     }
     throw new KubeRequestError(err instanceof KubeCliError ? said(err.stderr) : failure.message);

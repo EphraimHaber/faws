@@ -40,13 +40,43 @@ function send(path, body) {
   request.end(body);
 }
 
-if (words.includes("view")) {
+// \`kubectl proxy\`, for websockets alone.
+function proxy() {
+  const accepted = new RegExp(value("--accept-paths"));
+  const server = require("node:http").createServer();
+  server.on("upgrade", (incoming, near, head) => {
+    if (!accepted.test(incoming.url)) return near.destroy();
+    const headers = { ...incoming.headers, authorization: "Bearer " + login.token };
+    const request = https.request(new URL(incoming.url, login.url), { ca: login.ca, headers });
+    const answer = (response) =>
+      "HTTP/1.1 " + response.statusCode + " Answer\\r\\n" +
+      response.rawHeaders.map((word, at) => word + (at % 2 ? "\\r\\n" : ": ")).join("") + "\\r\\n";
+    request.on("upgrade", (response, far, first) => {
+      near.write(answer(response));
+      near.write(first);
+      far.write(head);
+      near.pipe(far).pipe(near);
+      near.on("error", () => far.destroy());
+      far.on("error", () => near.destroy());
+    });
+    request.on("response", (response) => {
+      near.write(answer(response));
+      response.pipe(near);
+    });
+    request.end();
+  });
+  server.listen(value("--unix-socket"), () => console.log("Starting to serve"));
+}
+
+if (words.includes("proxy")) {
+  proxy();
+} else if (words.includes("view")) {
   process.stdout.write(require("node:fs").readFileSync(process.env.KUBECONFIG, "utf8"));
 } else if (verb === "patch") {
   const [kind, name] = after("patch").split("/");
   const [plural, ...group] = kind.split(".");
   const namespace = value("--namespace") ?? after("--namespace");
-  send("/apis/" + group.join(".") + "/v1/namespaces/" + namespace + "/" + plural + "/" + name, value("--patch"));
+  send((group.length ? "/apis/" + group.join(".") : "/api") + "/v1/namespaces/" + namespace + "/" + plural + "/" + name, value("--patch"));
 } else if (verb === "get") {
   send(after("--raw"));
 } else {

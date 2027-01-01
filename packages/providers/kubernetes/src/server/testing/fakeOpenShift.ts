@@ -8,7 +8,11 @@ import { createHash, randomBytes } from "node:crypto";
 import * as http from "node:http";
 import * as https from "node:https";
 import type { AddressInfo } from "node:net";
+import type { Duplex } from "node:stream";
 
+import { createWebSocketStream, WebSocketServer } from "ws";
+
+import { type FakeScreenInput, serveFakeScreen } from "./fakeScreen.ts";
 import { FakeWorkspace, groupList, resourceList } from "./fakeWorkspace.ts";
 
 export interface FakeOpenShiftOptions {
@@ -31,6 +35,8 @@ export interface FakeOpenShiftOptions {
   readonly projectsForbidden?: boolean;
   readonly kubernetesVersion?: string;
   readonly clusterVersion?: string;
+  /** Serves a machine's screen in place of the built in picture. */
+  readonly screen?: (stream: Duplex) => void;
   /** A fixed port, for a server that must keep its address across restarts; any free one otherwise. */
   readonly port?: number;
   /** Serve https with this key and certificate instead of plain http. */
@@ -45,6 +51,8 @@ export interface FakeOpenShift {
   /** Every request's method and path, for asserting what was asked. */
   readonly requests: string[];
   readonly workspace: FakeWorkspace | null;
+  /** What was typed and clicked on the machines' screens. */
+  readonly input: FakeScreenInput;
   issueToken(user: string): string;
   close(): Promise<void>;
 }
@@ -110,6 +118,36 @@ export async function startFakeOpenShift(
   };
   const server = options.tls ? https.createServer(options.tls, handle) : http.createServer(handle);
 
+  const input: FakeScreenInput = { keys: [], clicks: [] };
+  const screens = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (offered) => (offered.has("plain.kubevirt.io") ? "plain.kubevirt.io" : false),
+  });
+  server.on("upgrade", (req, socket, head) => {
+    const { pathname } = new URL(req.url ?? "/", base);
+    requests.push(`SCREEN ${pathname}`);
+    const refuse = (code: number, message: string) => {
+      const body = JSON.stringify({ kind: "Status", status: "Failure", code, message });
+      socket.end(
+        `HTTP/1.1 ${code} No\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`,
+      );
+    };
+    const [, namespace, name = ""] =
+      /^\/apis\/subresources\.kubevirt\.io\/v1\/namespaces\/([^/]+)\/virtualmachineinstances\/([^/]+)\/vnc$/.exec(
+        pathname,
+      ) ?? [];
+    if (!bearerUser(req)) return refuse(401, "Unauthorized");
+    if (namespace !== options.workspace) return refuse(403, `User cannot ask for ${pathname}`);
+    if (!workspace?.runs(name)) {
+      return refuse(404, `virtualmachineinstance.kubevirt.io "${name}" not found`);
+    }
+    screens.handleUpgrade(req, socket, head, (client) =>
+      (options.screen ?? ((stream) => serveFakeScreen(stream, input)))(
+        createWebSocketStream(client),
+      ),
+    );
+  });
+
   function route(req: http.IncomingMessage, res: http.ServerResponse, url: URL, body: string) {
     const path = url.pathname;
 
@@ -142,7 +180,9 @@ export async function startFakeOpenShift(
     ) {
       return forbidden(res, path);
     }
-    const inWorkspace = /^\/apis\/([^/]+)\/v1\/namespaces\/([^/]+)\/(.+)$/.exec(path);
+    const inWorkspace =
+      /^\/apis\/([^/]+)\/v1\/namespaces\/([^/]+)\/(.+)$/.exec(path) ??
+      /^\/api\/()v1\/namespaces\/([^/]+)\/(secrets(?:\/.+)?)$/.exec(path);
     if (workspace && inWorkspace) {
       const [, group = "", namespace, rest = ""] = inWorkspace;
       if (namespace !== workspace.namespace) {
@@ -189,6 +229,13 @@ export async function startFakeOpenShift(
             kind: "Pod",
             verbs: ["get", "list"],
             shortNames: ["po"],
+          },
+          {
+            name: "secrets",
+            singularName: "secret",
+            namespaced: true,
+            kind: "Secret",
+            verbs: ["get", "list", "create", "patch"],
           },
         ],
       });
@@ -369,9 +416,11 @@ export async function startFakeOpenShift(
     revoked,
     requests,
     workspace,
+    input,
     issueToken,
     close: () =>
       new Promise((resolve) => {
+        for (const client of screens.clients) client.terminate();
         server.closeAllConnections();
         server.close(() => resolve());
       }),

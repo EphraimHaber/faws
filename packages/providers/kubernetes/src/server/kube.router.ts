@@ -17,12 +17,14 @@ import {
   kubeBrowserLoginIdSchema,
   kubeBrowserLoginStartSchema,
   kubeContextSchema,
+  kubeGuestLoginSchema,
   kubeLabelSchema,
   kubeLoginInputSchema,
   kubeNameSchema,
   kubeReloginInputSchema,
   kubeServerSchema,
   KUBE_VM_ACTIONS,
+  sshPublicKeySchema,
 } from "@faws/contracts";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
@@ -51,6 +53,7 @@ import {
   startBuild,
 } from "./openshift.ts";
 import { listNamespaces, listPods, probeCapabilities } from "./resources.ts";
+import { addSshKey } from "./sshKeys.ts";
 import { actOnVirtualMachine, listVirtualMachines } from "./virtualMachines.ts";
 
 /** A context alone: namespaces and capabilities are not namespaced. */
@@ -102,6 +105,12 @@ export const kubeRouter = router({
     .meta({ effect: "write" })
     .input(objectInput.extend({ action: z.enum(KUBE_VM_ACTIONS) }))
     .mutation(({ input }) => kube(() => actOnVirtualMachine(input, input.name, input.action))),
+
+  /** Lets a public key in as one of the machine's logins, now or at its next start. */
+  addSshKey: kubernetesProcedure
+    .meta({ effect: "write" })
+    .input(objectInput.extend({ user: kubeGuestLoginSchema, publicKey: sshPublicKeySchema }))
+    .mutation(({ input }) => kube(() => addSshKey(input, input.name, input.user, input.publicKey))),
 
   buildConfigs: kubernetesProcedure
     .input(scopeInput)

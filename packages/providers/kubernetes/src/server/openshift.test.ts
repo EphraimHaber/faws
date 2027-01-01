@@ -4,7 +4,7 @@ import * as path from "node:path";
 
 import { setReadOnly } from "@faws/kit/guard";
 import { loadYaml } from "@kubernetes/client-node";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { forgetKubeBinaries } from "./binaries.ts";
 import { forgetKubeContexts } from "./kubeconfig.ts";
@@ -26,6 +26,10 @@ import {
   startFakeOpenShift,
 } from "./testing/fakeOpenShift.ts";
 import { writeStubKubectl } from "./testing/stubKubectl.ts";
+import { createWebSocketStream } from "ws";
+
+import { openVmScreen } from "./screen.ts";
+import { addSshKey, keySecretName } from "./sshKeys.ts";
 import { actOnVirtualMachine, listVirtualMachines } from "./virtualMachines.ts";
 
 const saved = { KUBECONFIG: process.env["KUBECONFIG"], FAWS_KUBECTL: process.env["FAWS_KUBECTL"] };
@@ -242,5 +246,155 @@ describe("virtual machines", () => {
     expect(await status("db")).toBe("Paused");
     await actOnVirtualMachine(scope, "db", "stop");
     expect(await status("db")).toBe("Stopped");
+  });
+});
+
+describe("a machine's screen", () => {
+  it("carries the display both ways, and stops kubectl with it", async () => {
+    const { scope, fake } = await open();
+    const screen = await openVmScreen(scope, "db", new AbortController().signal);
+    const closed = new Promise((resolve) => screen.socket.once("close", resolve));
+    const stream = createWebSocketStream(screen.socket);
+    stream.on("error", () => undefined);
+    let said = Buffer.alloc(0);
+    stream.on("data", (chunk: Buffer) => {
+      said = Buffer.concat([said, chunk]);
+    });
+    await vi.waitFor(() => expect(said.toString()).toBe("RFB 003.008\n"));
+    stream.write("RFB 003.008\n");
+    stream.write(Buffer.from([1, 1]));
+    await vi.waitFor(() => expect(said.includes("fake guest")).toBe(true));
+    stream.write(Buffer.from([4, 1, 0, 0, 0, 0, 0, 0x61]));
+    await vi.waitFor(() => expect(fake.input.keys).toEqual([0x61]));
+    screen.close();
+    await closed;
+  });
+
+  it("says why there is none", async () => {
+    const { scope, fake } = await open();
+    const signal = new AbortController().signal;
+    await expect(openVmScreen(scope, "legacy", signal)).rejects.toThrow(
+      'virtualmachineinstance.kubevirt.io "legacy" not found',
+    );
+    await expect(openVmScreen({ ...scope, namespace: "other" }, "db", signal)).rejects.toThrow(
+      "User cannot ask for",
+    );
+    fake.tokens.clear();
+    await expect(openVmScreen(scope, "db", signal)).rejects.toThrow("has expired or was revoked");
+  });
+
+  it("stops when the page leaves before it opened", async () => {
+    const { scope } = await open();
+    await expect(openVmScreen(scope, "db", AbortSignal.abort())).rejects.toThrow();
+  });
+});
+
+describe("SSH keys on a machine that already exists", () => {
+  const key = (letter: string) =>
+    `ssh-ed25519 ${Buffer.concat([
+      Buffer.from([0, 0, 0, 11]),
+      Buffer.from("ssh-ed25519"),
+      Buffer.from([0, 0, 0, 32]),
+      Buffer.alloc(32, letter),
+    ]).toString("base64")} ${letter}@example`;
+  const mine = key("m");
+
+  /** The machine's objects, for arranging and reading back. */
+  function objects(fake: FakeOpenShift) {
+    const all = fake.workspace!.objects;
+    const named = (plural: string, name: string) =>
+      all.get(plural)?.find((item) => item.metadata.name === name);
+    const keys = (secret: string) =>
+      Object.values(named("secrets", secret)?.["data"] ?? {}).map((value) =>
+        Buffer.from(String(value), "base64").toString().trim(),
+      );
+    const holdSecret = (name: string, value: string) =>
+      all.get("secrets")!.push({
+        kind: "Secret",
+        metadata: { name },
+        data: { key: Buffer.from(value).toString("base64") },
+      });
+    return { named, keys, holdSecret };
+  }
+  const agent = (secretName: string, users: string[]) => ({
+    sshPublicKey: {
+      source: { secret: { secretName } },
+      propagationMethod: { qemuGuestAgent: { users } },
+    },
+  });
+
+  it("gives one without any key the first, for its next restart", async () => {
+    const { scope, fake } = await open();
+    setReadOnly(false);
+    const { named, keys } = objects(fake);
+    expect((await listVirtualMachines(scope))[0]?.sshKeys).toEqual([]);
+    expect(await addSshKey(scope, "db", "cloud-user", mine)).toEqual({ outcome: "restart" });
+    const secret = keySecretName("db", "cloud-user");
+    expect(keys(secret)).toEqual([mine]);
+    expect(named("secrets", secret)?.metadata["ownerReferences"]).toMatchObject([{ name: "db" }]);
+    expect((await listVirtualMachines(scope))[0]?.sshKeys).toEqual([
+      { secret, via: "agent", users: ["cloud-user"] },
+    ]);
+
+    // Restarted, it watches the secret: a second key needs nothing more.
+    await actOnVirtualMachine(scope, "db", "stop");
+    await actOnVirtualMachine(scope, "db", "start");
+    expect(await addSshKey(scope, "db", "cloud-user", mine)).toEqual({ outcome: "present" });
+    expect(await addSshKey(scope, "db", "cloud-user", key("n"))).toEqual({ outcome: "live" });
+    expect(keys(secret).toSorted()).toEqual([mine, key("n")].toSorted());
+  });
+
+  it("keeps the keys it was created with, which the agent would overwrite", async () => {
+    const { scope, fake } = await open();
+    setReadOnly(false);
+    const { named, keys, holdSecret } = objects(fake);
+    holdSecret("console-key", key("c"));
+    const spec = named("virtualmachines", "legacy")!.spec.template.spec;
+    spec.accessCredentials = [
+      {
+        sshPublicKey: {
+          source: { secret: { secretName: "console-key" } },
+          propagationMethod: { noCloud: {} },
+        },
+      },
+    ];
+    spec.volumes = [
+      {
+        name: "cloudinit",
+        cloudInitNoCloud: {
+          userData: `#cloud-config\nuser: fedora\nssh_authorized_keys:\n  - ${key("i")}\n`,
+        },
+      },
+    ];
+    expect((await listVirtualMachines(scope))[1]?.sshLogin).toBe("fedora");
+    expect(await addSshKey(scope, "legacy", "fedora", mine)).toEqual({ outcome: "nextStart" });
+    expect(keys(keySecretName("legacy", "fedora")).toSorted()).toEqual(
+      [key("c"), key("i"), mine].toSorted(),
+    );
+    expect(spec.accessCredentials).toHaveLength(2);
+    expect(keys("console-key")).toEqual([key("c")]);
+  });
+
+  it("does not open other machines that share a secret", async () => {
+    const { scope, fake } = await open();
+    setReadOnly(false);
+    const { named, keys, holdSecret } = objects(fake);
+    holdSecret("team", key("t"));
+    for (const name of ["db", "legacy"]) {
+      named("virtualmachines", name)!.spec.template.spec.accessCredentials = [
+        agent("team", ["cloud-user"]),
+      ];
+    }
+    await addSshKey(scope, "db", "cloud-user", mine);
+    expect(keys("team")).toEqual([key("t")]);
+    expect(keys(keySecretName("db", "cloud-user"))).toEqual([mine]);
+    expect(named("virtualmachines", "legacy")!.spec.template.spec.accessCredentials).toHaveLength(
+      1,
+    );
+  });
+
+  it("is refused in read-only mode", async () => {
+    const { scope } = await open();
+    await expect(addSshKey(scope, "db", "cloud-user", mine)).rejects.toThrow("Read-only");
   });
 });

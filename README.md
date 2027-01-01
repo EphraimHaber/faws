@@ -83,7 +83,8 @@ Tokens are kept in `$FAWS_DATA_DIR/credentials`, apart from the settings file.
 ## Kubernetes and OpenShift
 
 Contexts, workloads and KubeVirt virtual machines, with a shell in a pod and a
-console or SSH onto a machine, and power actions on it. On OpenShift, also
+console or SSH onto a machine, its graphical screen, and power actions on it. An
+SSH key saved under SSH > Keys can be added to machines that already exist. On OpenShift, also
 build configs, builds with their logs, and image streams. OpenShift 4.20 is the
 release this is written against; 4.12 and later share the same APIs.
 

@@ -24,6 +24,7 @@ import { attachExecNamespace } from "./api/exec/exec.service.ts";
 import { registerExecDrivers } from "./api/exec/index.ts";
 import { closeAllSessions } from "./api/exec/session.registry.ts";
 import { storageBytesRoutes } from "./api/storage/bytes.routes.ts";
+import { attachVmScreens, closeVmScreens } from "./api/kube/screen.routes.ts";
 import { execFilesRoutes } from "./api/exec/files.routes.ts";
 import { sqlExportRoutes } from "./api/sql/export.routes.ts";
 import { registerServerPostgresStores } from "./api/sql/postgresStore.ts";
@@ -36,6 +37,7 @@ import { flushSettings, loadSettings, settingsStore } from "./api/settings/setti
 import { applyTrust } from "./api/trust/trust.ts";
 import { appRouter, type AppRouter } from "./router.ts";
 import { createIndexHtmlRenderer } from "./shared/indexHtml.ts";
+import { isLocalOrigin } from "./shared/localOrigin.ts";
 import { createLogger, getRootLogger } from "./shared/logger.ts";
 import { setLoggerFactory } from "@faws/kit/server";
 import { registerAwsObjectStorage } from "@faws/provider-aws/server";
@@ -84,23 +86,6 @@ server.setErrorHandler((error: FastifyError, request, reply) => {
     message: error.message,
   });
 });
-
-/**
- * Loopback only.
- *
- * `origin: true` reflects whatever asked, which was survivable while the API
- * could only read an inventory. It can now delete objects, so a page that
- * guesses this port is no longer harmless: the allowlist is what keeps the
- * answer to a drive by request a refusal.
- */
-function isLocalOrigin(origin: string): boolean {
-  try {
-    const { hostname } = new URL(origin);
-    return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
-  } catch {
-    return false;
-  }
-}
 
 await server.register(fastifyCors, {
   origin: (origin, callback) => {
@@ -190,6 +175,7 @@ const address = await server.listen({ host: HOST, port: PORT });
 const resolvedPort = (server.server.address() as { port: number } | null)?.port ?? PORT;
 
 setupSocketIO(server);
+attachVmScreens(server.server);
 attachSettingsBroadcast();
 registerExecDrivers();
 const execNs = getExecNamespace();
@@ -208,6 +194,7 @@ const shutdown = async () => {
   // in memory, and losing it is silent in a way a dropped session is not.
   await flushSettings();
   await closeAllSessions("the server is shutting down");
+  closeVmScreens();
   await closePostgresPools();
   await closeRegistryPushes();
   await closePackagePublishes();

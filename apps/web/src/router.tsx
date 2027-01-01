@@ -58,6 +58,11 @@ import { BUCKET_TABS, BucketPage } from "~/features/s3/pages/BucketPage";
  * what `defaultPreload: "intent"` does. The shell paints without waiting for
  * Monaco, xterm or any one feature's code.
  */
+const KeysPage = lazyRouteComponent(() => import("~/features/ssh/pages/KeysPage"), "KeysPage");
+const VmScreenPage = lazyRouteComponent(
+  () => import("~/features/kube/pages/VmScreenPage"),
+  "VmScreenPage",
+);
 const WhatsNewPage = lazyRouteComponent(() => import("~/pages/WhatsNewPage"), "WhatsNewPage");
 const ApiGatewayIndexPage = lazyRouteComponent(
   () => import("~/features/api-gateway/pages/ApiGatewayIndexPage"),
@@ -621,6 +626,16 @@ const kubeVirtualMachinesRoute = createRoute({
   component: VirtualMachinesPage,
 });
 
+const kubeVmScreenRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/kubernetes/virtual-machines/$vm/screen",
+  validateSearch: z.object({
+    context: z.string().max(300).optional().catch(undefined),
+    namespace: z.string().max(63).optional().catch(undefined),
+  }),
+  component: VmScreenPage,
+});
+
 const kubeBuildConfigsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/kubernetes/build-configs",
@@ -742,6 +757,12 @@ const sshMachinesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/ssh/machines",
   component: MachinesPage,
+});
+
+const sshKeysRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/ssh/keys",
+  component: KeysPage,
 });
 
 const sshConnectionsRoute = createRoute({
@@ -894,6 +915,7 @@ const routeTree = rootRoute.addChildren([
   kubeContextsRoute,
   kubeWorkloadsRoute,
   kubeVirtualMachinesRoute,
+  kubeVmScreenRoute,
   kubeBuildConfigsRoute,
   kubeBuildsRoute,
   kubeImageStreamsRoute,
@@ -909,6 +931,7 @@ const routeTree = rootRoute.addChildren([
   sessionRecordingsRoute,
   sshIndexRoute,
   sshMachinesRoute,
+  sshKeysRoute,
   sshConnectionsRoute,
   toolsIndexRoute,
   qrRoute,

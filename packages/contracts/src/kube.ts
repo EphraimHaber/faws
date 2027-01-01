@@ -124,7 +124,43 @@ export interface KubeVirtualMachineInfo {
   readonly notMigratable: string | null;
   /** What the machine reports as wrong: a failed start, a disk that will not attach. */
   readonly problems: ReadonlyArray<string>;
+  /** Has a display, so its screen can be opened. */
+  readonly graphics: boolean;
+  /** Where its SSH keys come from; empty when it was created without any. */
+  readonly sshKeys: ReadonlyArray<KubeVmKeySource>;
+  /** The login its cloud-init data sets up, when that can be read. */
+  readonly sshLogin: string | null;
+  /** Why the guest agent could not put the keys in place. */
+  readonly sshKeyProblem: string | null;
+  /** What is waiting for the next restart. */
+  readonly restartRequired: string | null;
 }
+
+export interface KubeVmKeySource {
+  /** Null when the keys are written in the machine's own cloud-init data. */
+  readonly secret: string | null;
+  /** `agent` keys follow their secret while the machine runs; `firstBoot` ones are only read once. */
+  readonly via: "agent" | "firstBoot";
+  /** The guest logins an `agent` key is for. */
+  readonly users: ReadonlyArray<string>;
+}
+
+/**
+ * What adding a key came to. Only a machine already watching the secret picks
+ * it up while running.
+ */
+export type KubeVmKeyOutcome = "present" | "live" | "restart" | "nextStart";
+
+/** The websocket that carries a machine's screen; see `kubeScreenQuerySchema` for its query. */
+export const KUBE_SCREEN_PATH = "/api/kubernetes/screen";
+
+/**
+ * The one text message sent before the display's own bytes: whether it could be
+ * opened. A websocket's close reason is too short to hold the cause.
+ */
+export type KubeScreenGreeting =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly message: string; readonly cause?: unknown };
 
 export interface KubeVirtualDisk {
   readonly name: string;

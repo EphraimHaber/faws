@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import { sshMachineInputSchema } from "@faws/contracts";
+import { sshKeyInputSchema, sshMachineInputSchema } from "@faws/contracts";
 import { listExecTargets, listSshHosts, readSshConfig } from "@faws/core";
 import { z } from "zod";
 
 import { guard, publicProcedure, router, scopeInput } from "../../trpc/index.ts";
+import { listSshKeyFiles } from "./ssh/keyFiles.ts";
 import { deleteRecording, listRecordings } from "./recorder.ts";
 import { listSessions } from "./session.registry.ts";
 import { resolveSessionPlugin } from "@faws/provider-aws/server";
@@ -37,6 +38,35 @@ export const execRouter = router({
 
   /** Host aliases from ~/.ssh/config, for the new-session picker. */
   sshHosts: publicProcedure.query(() => listSshHosts(readSshConfig())),
+
+  /** Public keys in ~/.ssh, for saving one without pasting it. */
+  sshKeyFiles: publicProcedure.query(() => listSshKeyFiles()),
+
+  /** Saved SSH keys, listed in the settings snapshot as the machines are. */
+  keys: router({
+    save: publicProcedure
+      .meta({ effect: "local" })
+      .input(sshKeyInputSchema)
+      .mutation(({ input }) => {
+        const key = { ...input, id: input.id ?? randomUUID() };
+        settingsStore().applySshKey({ op: "save", key });
+        return key;
+      }),
+    remove: publicProcedure
+      .meta({ effect: "local" })
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ input }) => {
+        settingsStore().applySshKey({ op: "remove", id: input.id });
+        return { ok: true } as const;
+      }),
+    setDefault: publicProcedure
+      .meta({ effect: "local" })
+      .input(z.object({ id: z.string().min(1) }))
+      .mutation(({ input }) => {
+        settingsStore().applySshKey({ op: "default", id: input.id });
+        return { ok: true } as const;
+      }),
+  }),
 
   /**
    * Saved SSH machines. They live in the settings snapshot, which every window

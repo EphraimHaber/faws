@@ -15,6 +15,7 @@ export const kubernetesServer = defineProviderServer({
   id: kubernetesManifest.id,
   router: kubeRouter,
 });
+export { openVmScreen, type VmScreen } from "./screen.ts";
 export { resolveKubeBinary } from "./binaries.ts";
 export { existingKubeconfigPaths } from "./kubeconfig.ts";
 

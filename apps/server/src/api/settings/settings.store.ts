@@ -26,6 +26,7 @@ import {
   applyRegistryConnectionOp,
   applyPostgresConnectionOp,
   applyS3ConnectionOp,
+  applySshKeyOp,
   applySshMachineOp,
   applyTableLayoutOp,
   DEFAULT_SETTINGS,
@@ -39,6 +40,7 @@ import {
   type PackageRegistryOp,
   type RegistryConnectionOp,
   type S3ConnectionOp,
+  type SshKeyOp,
   type SshMachineOp,
   type SettingsSnapshot,
   type SilenceEntry,
@@ -86,6 +88,8 @@ export interface SettingsStore {
   applyS3Connection(op: S3ConnectionOp, originId?: string | null): SettingsSnapshot;
   /** Adds, replaces or removes one saved SSH machine, for the same reason. */
   applySshMachine(op: SshMachineOp, originId?: string | null): SettingsSnapshot;
+  /** Saves or removes an SSH key, or picks the default one. */
+  applySshKey(op: SshKeyOp, originId?: string | null): SettingsSnapshot;
   /** adds, replaces or removes one saved postgres connection. */
   applyPostgresConnection(op: PostgresConnectionOp, originId?: string | null): SettingsSnapshot;
   /** Adds, replaces or removes one saved package or container registry. */
@@ -358,6 +362,13 @@ export function createSettingsStore(options: SettingsStoreOptions): SettingsStor
     applySshMachine(op, originId = null) {
       const machines = applySshMachineOp(settings.ssh.machines, op);
       return commit({ ...settings, ssh: { ...settings.ssh, machines } }, originId);
+    },
+
+    applySshKey(op, originId = null) {
+      return commit(
+        { ...settings, ssh: { ...settings.ssh, ...applySshKeyOp(settings.ssh, op) } },
+        originId,
+      );
     },
 
     applyRecents(op, originId = null) {
