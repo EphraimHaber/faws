@@ -1,5 +1,11 @@
 # @faws/desktop
 
+## 0.5.2
+
+### Patch Changes
+
+- [#27](https://github.com/EphraimHaber/faws/pull/27) [`6954c08`](https://github.com/EphraimHaber/faws/commit/6954c0888067f63db1a321a060579d4fffe6e3f0) Thanks [@EphraimHaber](https://github.com/EphraimHaber)! - Test an S3 endpoint given by IPv6 address instead of failing
+
 ## 0.5.1
 
 ### Patch Changes
