@@ -6,8 +6,8 @@
 # Everything here acts as the release GitHub App rather than GITHUB_TOKEN.
 # Events made with GITHUB_TOKEN start no workflows, so with it the pull request
 # would get no CI and the tag no release. The App needs Contents and Pull
-# requests read & write on this repository; its ID is the RELEASE_APP_ID
-# variable and its private key the RELEASE_APP_PRIVATE_KEY secret.
+# requests read & write on this repository; its client ID, which is public, is
+# below and its private key is the RELEASE_APP_PRIVATE_KEY secret.
 name: Version
 
 on:
@@ -31,7 +31,7 @@ jobs:
         id: app
         uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.RELEASE_APP_ID }}
+          client-id: Iv23liNACJD7uupqM0wE
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
       # The App's token is kept as the checkout's credentials, so the tag
